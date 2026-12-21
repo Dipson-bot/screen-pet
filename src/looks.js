@@ -118,6 +118,7 @@
     const clean = L.list.slice(0, 2000).filter((x) => x && img(x.src)).map((x) => { const y = { src: x.src, name: txt(x.name), set: txt(x.set), group: txt(x.group), note: txt(x.note), day: false };
       for (const k of ["mini", "small", "body", "aura"]) if (img(x[k])) y[k] = x[k];
       for (const k of ["poses", "smallPoses"]) if (Array.isArray(x[k]) && x[k].every(img)) y[k] = x[k].slice(0, 8);
+      if (x.pin) y.pin = true;
       for (const k of ["eyes", "tail", "move", "tone", "bv", "stay"]) if (x[k] !== undefined && JSON.stringify(x[k]).length < 2000000) y[k] = x[k];
       return y; });
     const fresh = !st.list.length, list = st.list.slice(), lists = (st.lists || []).slice(); let added = 0, nl = 0;
@@ -137,16 +138,59 @@
   }
 
   // ---- settings row ----
-  const num = (id, k) => { $(id).onchange = () => put({ [k]: Number($(id).value) }); };
+  // ---- switching: every change saves at once and says so ----
+  let swT = 0;
+  function swSay(t, err) { const m = $("swMsg"); m.textContent = t || ""; m.classList.toggle("err", !!err); clearTimeout(swT); if (t) swT = setTimeout(() => { m.textContent = ""; }, 6000); }
+  async function save(patch, note) { await put(patch); swSay(note || "Saved."); }
+  const num = (id, k) => { $(id).onchange = () => save({ [k]: Number($(id).value) }); };
   num("turns", "turns"); num("every", "moveEvery"); num("speed", "moveMs");
-  $("size").onchange = () => put({ size: $("size").value });
-  $("still").onchange = () => put({ still: $("still").value === "1" });
+  $("size").onchange = () => save({ size: $("size").value });
+  $("still").onchange = () => save({ still: $("still").value === "1" });
+  const marks = () => st.list.filter((x) => x.day).map(keyOf);
   $("lists").onchange = () => {
-    const k = Number($("lists").value);
-    if (k < 0) return put({ listOn: -1 });
+    const k = Number($("lists").value); nameBox(false);
+    if (k < 0) return save({ listOn: -1 }, "No list chosen. Your marks stay as they are.");
     const l = st.lists[k]; if (!l) return; const m = new Set(l.marks);
-    put({ listOn: k, list: st.list.map((x) => Object.assign({}, x, { day: m.has(keyOf(x)) })), turns: l.turns || st.turns });
+    save({ listOn: k, list: st.list.map((x) => Object.assign({}, x, { day: m.has(keyOf(x)) })), turns: l.turns || st.turns || 5 }, "Using “" + l.name + "”.");
   };
+  let nameMode = "";
+  function nameBox(mode, value) { nameMode = mode || ""; $("lName").hidden = !mode; if (mode) { $("lNameIn").value = value || ""; $("lNameIn").focus(); $("lNameIn").select(); } }
+  $("lNew").onclick = async () => { await put({ list: st.list.map((x) => Object.assign({}, x, { day: false })), listOn: -1 }); nameBox("new"); swSay("Marks cleared. Name the new list, then tick Switch on its looks and press Save changes."); };
+  $("lSave").onclick = () => { if (!marks().length) return swSay("Mark some looks first: tick Switch on them, or use Mark a group.", true); nameBox("new"); };
+  $("lRen").onclick = () => { const l = st.lists[st.listOn]; if (l) nameBox("ren", l.name); };
+  $("lCancel").onclick = () => nameBox(false);
+  $("lNameIn").onkeydown = (e) => { if (e.key === "Enter") $("lOk").click(); if (e.key === "Escape") nameBox(false); };
+  $("lOk").onclick = async () => {
+    const nm = $("lNameIn").value.trim().slice(0, 40); if (!nm) return swSay("Give the list a name.", true);
+    const lists = st.lists.map((l) => Object.assign({}, l)), k = st.listOn;
+    if (lists.some((l, j) => l.name.toLowerCase() === nm.toLowerCase() && !(nameMode === "ren" && j === k))) return swSay("There is already a list called “" + nm + "”.", true);
+    if (nameMode === "ren") { if (!lists[k]) return; lists[k].name = nm; nameBox(false); return save({ lists }, "Renamed to “" + nm + "”."); }
+    if (lists.length >= 30) return swSay("You have 30 lists: delete one first.", true);
+    lists.push({ name: nm, marks: marks(), turns: st.turns || 5 }); nameBox(false);
+    save({ lists, listOn: lists.length - 1, turns: st.turns || 5 }, "Saved the list “" + nm + "” with " + lists[lists.length - 1].marks.length + " looks.");
+  };
+  $("lUpd").onclick = () => { const l = st.lists[st.listOn]; if (!l) return; const lists = st.lists.slice(); lists[st.listOn] = Object.assign({}, l, { marks: marks(), turns: st.turns }); save({ lists }, "Saved changes to “" + l.name + "” (" + lists[st.listOn].marks.length + " looks)."); };
+  $("lDel").onclick = () => { const b = $("lDel"), l = st.lists[st.listOn]; if (!l) return;
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Sure? Delete “" + l.name + "”"; setTimeout(() => { delete b.dataset.sure; drawSw(); }, 4000); return; }
+    delete b.dataset.sure; save({ lists: st.lists.filter((_, j) => j !== st.listOn), listOn: -1 }, "Deleted the list “" + l.name + "”. Your marks stay as they are."); };
+  $("gMark").onclick = () => { const s = $("gSet").value, w = $("gWho").value; let n = 0;
+    const list = st.list.map((x) => { const on = (s === "*" || (x.set || "") === s) && (w === "*" || (w === "pin" ? !!x.pin : (x.group || "") === w)); if (on) n++; return Object.assign({}, x, { day: on }); });
+    if (!n) return swSay("No looks match that.", true);
+    save({ list, turns: st.turns || 5 }, "Marked " + n + " look" + (n === 1 ? "" : "s") + "." + (st.listOn >= 0 && st.lists[st.listOn] ? " Press Save changes to keep them in “" + st.lists[st.listOn].name + "”." : ""));
+  };
+  $("gClear").onclick = () => save({ list: st.list.map((x) => Object.assign({}, x, { day: false })) }, "Marks cleared: the pet now wears only the look marked Wearing.");
+  $("q").oninput = () => draw();
+  const TURN = { "-1": "after each Move", "0.5": "every 30 seconds", "1": "every minute", "60": "every hour" };
+  function drawSw() {
+    const n = st.list.length, m = st.list.filter((x) => x.day).length, t = Number(st.turns) || 0, l = st.lists[st.listOn];
+    const changed = l && (marks().join("\n") !== l.marks.slice().filter((k) => st.list.some((x) => keyOf(x) === k)).join("\n"));
+    $("swNow").textContent = n < 2 ? "Add 2 or more looks to switch between them." : !t ? "Switching is off: the pet wears the look marked Wearing." :
+      "Switching between " + (m || n) + (m ? " marked" : " (all)") + ((m || n) === 1 ? " look, " : " looks, ") + (TURN[String(t)] || "every " + t + " minutes") + (l ? ", list “" + l.name + "”" + (changed ? " (changed: press Save changes to keep it)" : "") : "") + ".";
+    for (const id of ["lUpd", "lRen", "lDel"]) $(id).hidden = !l;
+    if (l) { $("lUpd").textContent = "Save changes to “" + l.name + "”"; $("lUpd").classList.toggle("pri", !!changed); if (!$("lDel").dataset.sure) $("lDel").textContent = "Delete “" + l.name + "”"; }
+    const sets = [...new Set(st.list.map((x) => x.set || ""))], gs = $("gSet"), keep = gs.value;
+    gs.replaceChildren(el("option", { value: "*", text: "All sets" }), ...sets.map((s) => el("option", { value: s, text: s || "My other looks" }))); gs.value = sets.includes(keep) ? keep : "*";
+  }
 
   // ---- the looks, one section per set ----
   function el(tag, attrs, kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === "text") e.textContent = v; else if (k.startsWith("on")) e[k] = v; else e.setAttribute(k, v); } (kids || []).forEach((c) => c && e.append(c)); return e; }
@@ -155,37 +199,43 @@
     if (!st.guided && !guideShown) { guideShown = true; $("guide").hidden = false; }
     sel("still", st.still ? 1 : 0); if (document.activeElement !== $("link") && !$("link").value) $("link").value = st.link || ""; $("getLink").textContent = st.link && $("link").value.trim() === st.link ? "Update from link" : "Get looks"; drawRem();
     sel("turns", st.turns || 0); sel("every", st.moveEvery || 0); sel("speed", st.moveMs || 4000); sel("size", st.size || "normal");
-    $("lists").replaceChildren(el("option", { value: "-1", text: st.lists.length ? "None (mark looks below)" : "None saved" }), ...st.lists.map((l, k) => el("option", { value: String(k), text: l.name + " (" + l.marks.length + ")" })));
+    $("lists").replaceChildren(el("option", { value: "-1", text: st.lists.length ? "Choose a saved list…" : "None saved yet" }), ...st.lists.map((l, k) => el("option", { value: String(k), text: l.name + " (" + l.marks.length + ")" })));
     $("lists").value = String(st.listOn >= 0 && st.lists[st.listOn] ? st.listOn : -1);
+    drawSw();
     const box = $("looks"); box.replaceChildren();
     if (!st.list.length) { box.append(el("div", { class: "empty", text: "No looks yet. Add pictures, split a sheet, or import a looks file." })); return; }
-    const sets = [...new Set(st.list.map((x) => x.set || ""))];
+    const q = $("q").value.trim().toLowerCase(), hit = (x) => !q || [x.name, x.set, x.group, x.pin ? "pinned" : ""].some((v) => String(v || "").toLowerCase().includes(q));
+    const sets = [...new Set(st.list.map((x) => x.set || ""))]; let shown = 0;
     for (const s of sets) {
-      box.append(el("div", { class: "set", text: s || "My looks" }));
       const grid = el("div", { class: "grid" });
-      st.list.forEach((x, i) => { if ((x.set || "") !== s) return; grid.append(card(x, i)); });
-      box.append(grid);
+      st.list.forEach((x, i) => { if ((x.set || "") !== s || !hit(x)) return; grid.append(card(x, i)); shown++; });
+      if (grid.children.length) box.append(el("div", { class: "set", text: s || "My looks" }), grid);
     }
+    if (!shown) box.append(el("div", { class: "empty", text: "No looks match “" + q + "”." }));
   }
+  function change(i, fn, note) { const list = st.list.slice(), y = Object.assign({}, list[i]); fn(y); list[i] = y; return save({ list }, note); }
   function card(x, i) {
-    const pic = el("div", { class: "pic", title: "Wear this look" }); try { pic.innerHTML = A.ownSvg(x, "happy"); } catch (e) {}
-    pic.onclick = () => put({ pick: i });
+    const pic = el("div", { class: "pic", title: "Click: wear this look. Double-click: play its Move." }); try { pic.innerHTML = A.ownSvg(x, "happy"); } catch (e) {}
+    pic.onclick = () => save({ pick: i }, "Wearing " + (x.name || "this look") + ".");
     pic.ondblclick = () => { pic.classList.remove("rk-special"); void pic.offsetWidth; pic.style.setProperty("--rk-mvs", (st.moveMs || 4000) / 1000 + "s"); pic.classList.add("rk-special"); setTimeout(() => pic.classList.remove("rk-special"), st.moveMs || 4000); };
-    const name = el("input", { type: "text", value: x.name || "", maxlength: "40", "aria-label": "Look name" });
-    name.onchange = () => { const list = st.list.slice(); list[i] = Object.assign({}, x, { name: name.value.trim().slice(0, 40) || "My look" }); put({ list }); };
+    const name = el("input", { type: "text", value: x.name || "", maxlength: "40", "aria-label": "Name of this look", title: "Type a new name; it saves when you press Enter or click away" });
+    name.onkeydown = (e) => { if (e.key === "Enter") name.blur(); };
+    name.onchange = () => { const v = name.value.trim().slice(0, 40) || "My look"; change(i, (y) => { y.name = v; }, "Renamed to “" + v + "”."); };
+    const star = el("button", { type: "button", class: "star" + (x.pin ? " on" : ""), text: x.pin ? "★" : "☆", title: x.pin ? "Pinned: click to unpin" : "Pin (for Mark a group › Pinned)", "aria-pressed": String(!!x.pin) });
+    star.onclick = () => change(i, (y) => { if (y.pin) delete y.pin; else y.pin = true; }, x.pin ? "Unpinned." : "Pinned ★.");
     const mark = el("input", { type: "checkbox" }); mark.checked = !!x.day;
-    mark.onchange = () => { const list = st.list.slice(); list[i] = Object.assign({}, x, { day: mark.checked }); put({ list, listOn: -1 }); };
-    const row1 = el("div", { class: "row" }, [el("label", { class: "chk", title: "Takes turns with the other marked looks" }, [mark, document.createTextNode("Switch")])]);
+    mark.onchange = () => change(i, (y) => { y.day = mark.checked; }, mark.checked ? "Marked to switch." : "Unmarked.");
+    const row1 = el("div", { class: "row" }, [star, el("label", { class: "chk", title: "Takes turns with the other marked looks" }, [mark, document.createTextNode("Switch")])]);
     if (x.poses && x.poses.length) {
       const pose = el("select", { "aria-label": "Poses" }, [el("option", { value: "0", text: "Poses: all 4" })].concat([1, 2, 3, 4].map((n) => el("option", { value: String(n), text: "Pose " + n + " only" }))));
       pose.value = String(x.stay || 0);
-      pose.onchange = () => { const list = st.list.slice(), y = Object.assign({}, x); if (Number(pose.value)) y.stay = Number(pose.value); else delete y.stay; list[i] = y; put({ list }); };
+      pose.onchange = () => change(i, (y) => { if (Number(pose.value)) y.stay = Number(pose.value); else delete y.stay; });
       row1.append(pose);
     }
     const del = el("button", { type: "button", text: "Delete", title: "Remove this look" });
-    del.onclick = () => { if (del.dataset.sure) { const list = st.list.filter((_, k) => k !== i); put({ list, pick: Math.min(st.pick, list.length - 1) }); } else { del.dataset.sure = "1"; del.textContent = "Sure?"; setTimeout(() => { del.dataset.sure = ""; del.textContent = "Delete"; }, 3000); } };
-    const wear = el("button", { type: "button", text: i === st.pick ? "Wearing" : "Wear" }); wear.disabled = i === st.pick; wear.onclick = () => put({ pick: i });
-    return el("div", { class: "look" + (i === st.pick ? " on" : "") }, [pic, name, row1, el("div", { class: "row" }, [wear, del])]);
+    del.onclick = () => { if (del.dataset.sure) { const list = st.list.filter((_, k) => k !== i); save({ list, pick: Math.min(st.pick, list.length - 1) }, "Deleted."); } else { del.dataset.sure = "1"; del.textContent = "Sure?"; setTimeout(() => { del.dataset.sure = ""; del.textContent = "Delete"; }, 3000); } };
+    const wear = el("button", { type: "button", text: i === st.pick ? "Wearing" : "Wear" }); wear.disabled = i === st.pick; wear.onclick = () => save({ pick: i }, "Wearing " + (x.name || "this look") + ".");
+    return el("div", { class: "look" + (i === st.pick ? " on" : "") }, [pic, el("div", { class: "lbl", text: "Name" }), name, row1, el("div", { class: "row" }, [wear, del])]);
   }
 
   $("link").oninput = () => { $("getLink").textContent = st.link && $("link").value.trim() === st.link ? "Update from link" : "Get looks"; };

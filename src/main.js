@@ -95,7 +95,7 @@ function makeTray() {
   if (!img.isEmpty()) img = img.resize({ width: process.platform === "darwin" ? 18 : 20, height: process.platform === "darwin" ? 18 : 20 });
   try { tray = new Tray(img); } catch (e) { tray = null; return; } // some Linux desktops have no tray: the pet's right-click menu still has everything
   tray.setToolTip("Screen-pet");
-  tray.on("click", () => { if (process.platform !== "darwin") setHidden(!state.hidden); });
+  tray.on("click", () => { if (process.platform === "darwin") return; if (state.hidden) setHidden(false); openLooks(); }); // a click opens the app; only the menu hides the pet
   updateMenu();
 }
 
@@ -192,7 +192,8 @@ ipcMain.handle("open-file", async (e, kind) => {
 app.whenReady().then(() => {
   if (process.platform === "darwin" && app.dock) app.dock.hide(); // a pet, not a window app: it lives in the menu bar
   makeTray();
-  if (!state.hidden) showPet();
+  if (state.hidden) { state.hidden = false; save(); } // starting the app always brings the pet back
+  showPet();
   armTimer(); checkReminders(); setInterval(checkReminders, 15000);
   if (!state.list.length) openLooks(); // first run: show where looks are added
   screen.on("display-removed", () => { if (petWin && !petWin.isDestroyed()) petWin.setBounds(petBounds()); });

@@ -6,6 +6,7 @@
   :root { --bg: #f6f7f9; --card: #fff; --fg: #1c1d21; --mut: #5d6270; --line: #dfe2e8; --acc: #2563eb; --accfg: #fff; --warn: #b45309; }
   @media (prefers-color-scheme: dark) { :root { --bg: #17181c; --card: #22242a; --fg: #eef0f4; --mut: #a3a8b3; --line: #353943; --acc: #3b82f6; --warn: #f59e0b; } }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Ubuntu, sans-serif; }
   header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: 14px 18px 12px; }
   h1 { margin: 0 0 10px; font-size: 18px; }
@@ -17,6 +18,10 @@
   .msg { color: var(--mut); font-size: 13px; }
   .msg.err { color: #dc2626; }
   .guide ol { margin: 4px 0 10px; padding-left: 20px; line-height: 1.55; } .guide li { margin-bottom: 4px; }
+  #sw .bar { margin-top: 8px; } #sw .msg { margin: 6px 0 0; } #swNow { color: var(--fg) !important; font-weight: 600; margin: 0 !important; }
+  #q { width: 100%; box-sizing: border-box; font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; margin-bottom: 4px; }
+  .star { border: 0 !important; background: none !important; font-size: 18px !important; padding: 0 2px !important; color: var(--mut); line-height: 1; } .star.on { color: #e0a800; }
+  .look .lbl { font-size: 12px; color: var(--mut); margin-bottom: -4px; }
   .tabs { display: flex; gap: 6px; margin: 0 0 12px; } .tabs button[aria-selected=true] { background: var(--acc); color: var(--accfg); border-color: var(--acc); }
   .box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; } .box h2 { margin: 0 0 8px; font-size: 15px; }
   .rem { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); } .rem:first-child { border-top: 0; } .rem span { flex: 1; } .rem small { color: var(--mut); } .rem.off { opacity: .55; }
@@ -58,14 +63,6 @@
     <button type="button" id="getLink">Get looks</button>
     <span class="msg" id="linkMsg" aria-live="polite"></span>
   </div>
-  <div class="bar" style="margin-top:10px">
-    <label>Saved list <select id="lists"></select></label>
-    <label>Switch looks <select id="turns"><option value="0">Off</option><option value="-1">After each Move, then 1 sec</option><option value="0.5">Every 30 seconds</option><option value="1">Every minute</option><option value="2">Every 2 minutes</option><option value="3">Every 3 minutes</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option></select></label>
-    <label>Play moves <select id="every"><option value="0">Only on a switch or double-click</option><option value="-1">All the time (each Move, then 1 sec)</option><option value="0.5">Every 30 seconds</option><option value="1">Every minute</option><option value="2">Every 2 minutes</option><option value="3">Every 3 minutes</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option></select></label>
-    <label>Move speed <select id="speed"><option value="900">Fast</option><option value="1500">Normal</option><option value="2500">Slow</option><option value="4000">Very slow</option></select></label>
-    <label>Pose <select id="still"><option value="0">Changing</option><option value="1">Static</option></select></label>
-    <label>Size <select id="size"><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option><option value="xl">Extra large</option></select></label>
-  </div>
   </div>
 </header>
 <main>
@@ -82,6 +79,28 @@
   </section>
 
 <div data-pane="looks">
+  <section class="box" id="sw" aria-labelledby="swH">
+    <h2 id="swH">Switching</h2>
+    <p class="msg" id="swNow"></p>
+    <div class="bar"><label>Saved list <select id="lists"></select></label>
+      <button type="button" class="pri" id="lNew" title="Clears every mark, so you can mark this list's looks from scratch">+ New empty list</button>
+      <button type="button" id="lSave">Save marks as a new list</button>
+      <button type="button" id="lUpd" hidden>Save changes</button>
+      <button type="button" id="lRen" hidden>Rename</button>
+      <button type="button" id="lDel" hidden>Delete</button></div>
+    <div class="bar" id="lName" hidden><input type="text" id="lNameIn" maxlength="40" placeholder="Name of the list" aria-label="Name of the list"><button type="button" class="pri" id="lOk">Save</button><button type="button" id="lCancel">Cancel</button></div>
+    <div class="bar"><span>Mark a group</span><select id="gSet" aria-label="Which set"></select><select id="gWho" aria-label="Who"><option value="*">Everyone</option><option>Men</option><option>Women</option><option value="pin">Pinned ★</option></select>
+      <button type="button" class="pri" id="gMark">Mark these</button><button type="button" id="gClear">Clear marks</button></div>
+    <div class="bar">
+      <label>Switch looks <select id="turns"><option value="0">Off</option><option value="-1">After each Move, then 1 sec</option><option value="0.5">Every 30 seconds</option><option value="1">Every minute</option><option value="2">Every 2 minutes</option><option value="3">Every 3 minutes</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option></select></label>
+      <label>Play moves <select id="every"><option value="0">Only on a switch or double-click</option><option value="-1">All the time (each Move, then 1 sec)</option><option value="0.5">Every 30 seconds</option><option value="1">Every minute</option><option value="2">Every 2 minutes</option><option value="3">Every 3 minutes</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option></select></label>
+      <label>Move speed <select id="speed"><option value="900">Fast</option><option value="1500">Normal</option><option value="2500">Slow</option><option value="4000">Very slow</option></select></label>
+      <label>Pose <select id="still"><option value="0">Changing</option><option value="1">Static</option></select></label>
+      <label>Size <select id="size"><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option><option value="xl">Extra large</option></select></label>
+    </div>
+    <p class="msg" id="swMsg" aria-live="polite"></p>
+  </section>
+  <input type="search" id="q" placeholder="Search your looks (name, set, men, women)" aria-label="Search your looks">
   <section id="split" aria-label="Split a sheet">
     <div class="row" style="justify-content:space-between"><strong id="splitTitle">Split a sheet</strong><span class="msg" id="splitMsg" aria-live="polite"></span></div>
     <div id="splitAsk">

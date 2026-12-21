@@ -9,7 +9,7 @@
 
   function current() { // the look to wear now: on the clock while taking turns, else the picked one
     const n = st.list.length; if (!n) return -1;
-    const ch = A.ownChain(st), t = Number(st.turns) || 0, ms = t === -1 ? (Number(st.moveMs) || 4000) + 1000 : t * 60000; // -1: after each Move, then 1 sec
+    const d = st.list.map((x, k) => (x.day ? k : -1)).filter((k) => k >= 0), ch = d.length ? d : st.list.map((x, k) => k), t = Number(st.turns) || 0, ms = t === -1 ? (Number(st.moveMs) || 4000) + 1000 : t * 60000; // -1: after each Move, then 1 sec
     if (ms > 0 && ch.length > 1) return ch[Math.floor(Date.now() / ms) % ch.length];
     return Math.min(Math.max(0, Number(st.pick) || 0), n - 1);
   }

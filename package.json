@@ -1,7 +1,7 @@
 {
   "name": "screen-pet",
   "productName": "Screen-pet",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A pet for your desktop that wears the looks you add",
   "main": "src/main.js",
   "author": "Dipson-bot",
