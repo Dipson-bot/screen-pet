@@ -16,6 +16,7 @@
   button:disabled { opacity: .5; cursor: default; }
   .msg { color: var(--mut); font-size: 13px; }
   .msg.err { color: #dc2626; }
+  .guide ol { margin: 4px 0 10px; padding-left: 20px; line-height: 1.55; } .guide li { margin-bottom: 4px; }
   .tabs { display: flex; gap: 6px; margin: 0 0 12px; } .tabs button[aria-selected=true] { background: var(--acc); color: var(--accfg); border-color: var(--acc); }
   .box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; } .box h2 { margin: 0 0 8px; font-size: 15px; }
   .rem { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); } .rem:first-child { border-top: 0; } .rem span { flex: 1; } .rem small { color: var(--mut); } .rem.off { opacity: .55; }
@@ -44,7 +45,7 @@
 <body>
 <header>
   <h1>Screen-pet</h1>
-  <nav class="tabs" role="tablist"><button type="button" role="tab" data-tab="looks" aria-selected="true">Looks</button><button type="button" role="tab" data-tab="remind" aria-selected="false">Timer &amp; reminders</button></nav>
+  <nav class="tabs" role="tablist"><button type="button" role="tab" data-tab="looks" aria-selected="true">Looks</button><button type="button" role="tab" data-tab="remind" aria-selected="false">Timer &amp; reminders</button><button type="button" id="helpBtn" style="margin-left:auto">How to use</button></nav>
   <div data-pane="looks">
   <div class="bar">
     <button type="button" class="pri" id="addPic">Add pictures</button>
@@ -68,6 +69,18 @@
   </div>
 </header>
 <main>
+  <section class="box guide" id="guide" hidden aria-labelledby="gH">
+    <h2 id="gH">Welcome to Screen-pet</h2>
+    <ol>
+      <li><b>Add a look.</b> Paste a looks link (your team may give you one) and press <b>Get looks</b>, or use <b>Add pictures</b>, <b>Split a sheet</b> or <b>Import a looks file</b>. A bright green (#00FF00) background is cut out.</li>
+      <li><b>Wear it.</b> Click a look below. The pet sits at the bottom right of your screen; drag it anywhere.</li>
+      <li><b>Double-click the pet</b> to play its Move. <b>Right-click the pet</b> (or its tray icon) for looks, timer, size, hide and quit.</li>
+      <li><b>Take turns.</b> Tick <b>Switch</b> on a few looks (none ticked: all of them) and pick how often in <b>Switch looks</b>. <b>Pose: Static</b> keeps it still, the lightest for slow computers.</li>
+      <li><b>Timer &amp; reminders</b> (tab above): the pet tells you in a bubble, with a notification.</li>
+    </ol>
+    <button type="button" class="pri" id="gotIt">Got it</button>
+  </section>
+
 <div data-pane="looks">
   <section id="split" aria-label="Split a sheet">
     <div class="row" style="justify-content:space-between"><strong id="splitTitle">Split a sheet</strong><span class="msg" id="splitMsg" aria-live="polite"></span></div>

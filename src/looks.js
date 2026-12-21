@@ -5,7 +5,7 @@
   const css = document.createElement("style"); css.textContent = A.css; document.head.appendChild(css);
   const OK_SRC = /^data:image\/(png|gif|webp|jpeg|svg\+xml)[;,]/;
   const keyOf = (x) => (x.set || "") + "|" + (x.name || "");
-  let st = { list: [], lists: [], listOn: -1 }, msgT = 0;
+  let st = { list: [], lists: [], listOn: -1 }, msgT = 0, guideShown = false;
 
   function say(t, err) { const m = $("msg"); m.textContent = t || ""; m.classList.toggle("err", !!err); clearTimeout(msgT); if (t) msgT = setTimeout(() => { m.textContent = ""; }, 12000); }
   async function put(patch) { st = await window.pet.set(patch); draw(); }
@@ -152,6 +152,7 @@
   function el(tag, attrs, kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === "text") e.textContent = v; else if (k.startsWith("on")) e[k] = v; else e.setAttribute(k, v); } (kids || []).forEach((c) => c && e.append(c)); return e; }
   function draw() {
     const sel = (id, v) => { const s = $(id); s.value = String(v); if (s.value !== String(v)) s.selectedIndex = 0; };
+    if (!st.guided && !guideShown) { guideShown = true; $("guide").hidden = false; }
     sel("still", st.still ? 1 : 0); if (document.activeElement !== $("link") && !$("link").value) $("link").value = st.link || ""; $("getLink").textContent = st.link && $("link").value.trim() === st.link ? "Update from link" : "Get looks"; drawRem();
     sel("turns", st.turns || 0); sel("every", st.moveEvery || 0); sel("speed", st.moveMs || 4000); sel("size", st.size || "normal");
     $("lists").replaceChildren(el("option", { value: "-1", text: st.lists.length ? "None (mark looks below)" : "None saved" }), ...st.lists.map((l, k) => el("option", { value: String(k), text: l.name + " (" + l.marks.length + ")" })));
@@ -188,6 +189,10 @@
   }
 
   $("link").oninput = () => { $("getLink").textContent = st.link && $("link").value.trim() === st.link ? "Update from link" : "Get looks"; };
+
+  // ---- first-run guide ----
+  $("gotIt").onclick = () => { $("guide").hidden = true; if (!st.guided) put({ guided: true }); };
+  $("helpBtn").onclick = () => { tab("looks"); $("guide").hidden = !$("guide").hidden; if (!$("guide").hidden) $("guide").scrollIntoView({ behavior: "smooth" }); };
 
   // ---- tabs ----
   function tab(t) { document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === t))); document.querySelectorAll("[data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== t; }); }

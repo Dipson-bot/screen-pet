@@ -11,7 +11,7 @@ if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 const DATA = () => path.join(app.getPath("userData"), "screen-pet.json");
 const SIZES = { small: 90, normal: 130, large: 190, xl: 260 };
-const DEF = { list: [], pick: 0, lists: [], listOn: -1, turns: 0, moveMs: 4000, moveEvery: 0, size: "normal", still: false, link: "", timer: null, reminders: [], pos: null, hidden: false };
+const DEF = { list: [], pick: 0, lists: [], listOn: -1, turns: 0, moveMs: 4000, moveEvery: 0, size: "normal", still: false, guided: false, link: "", timer: null, reminders: [], pos: null, hidden: false };
 const TOP = 64, BOTTOM = 26; // room above the pet for its speech bubble, below for the timer
 let state = load(), petWin = null, lookWin = null, tray = null, saveT = 0;
 
@@ -22,7 +22,7 @@ function save() { // written a moment later, so a burst of changes is one write;
   clearTimeout(saveT);
   saveT = setTimeout(() => { try { const f = DATA(); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + ".tmp", JSON.stringify(state)); fs.renameSync(f + ".tmp", f); } catch (e) { console.error("save failed", e); } }, 300);
 }
-const pub = () => ({ list: state.list, pick: state.pick, lists: state.lists, listOn: state.listOn, turns: state.turns, moveMs: state.moveMs, moveEvery: state.moveEvery, size: state.size, still: !!state.still, link: state.link || "", timer: state.timer, reminders: state.reminders || [] });
+const pub = () => ({ list: state.list, pick: state.pick, lists: state.lists, listOn: state.listOn, turns: state.turns, moveMs: state.moveMs, moveEvery: state.moveEvery, size: state.size, still: !!state.still, guided: !!state.guided, link: state.link || "", timer: state.timer, reminders: state.reminders || [] });
 // the pet window gets a short note per look (marked? which picture?) and asks for the one look it wears, so it never holds all the pictures
 const petPub = () => Object.assign(pub(), { list: state.list.map((x) => ({ day: !!x.day, k: String(x.src).length + "|" + (x.stay || 0) + "|" + (x.name || "") })) });
 const isPet = (e) => petWin && !petWin.isDestroyed() && e.sender === petWin.webContents;
@@ -167,7 +167,7 @@ ipcMain.on("drag", (e, kind, x, y) => {
   if (kind === "end") { drag = null; state.pos = { x: nx, y: ny }; save(); }
 });
 ipcMain.handle("set", (e, patch) => { // from the Looks window: only these keys
-  for (const k of ["list", "pick", "lists", "listOn", "turns", "moveMs", "moveEvery", "size", "still"]) if (patch && k in patch) state[k] = patch[k];
+  for (const k of ["list", "pick", "lists", "listOn", "turns", "moveMs", "moveEvery", "size", "still", "guided"]) if (patch && k in patch) state[k] = patch[k];
   if (!Array.isArray(state.list)) state.list = [];
   state.pick = Math.max(0, Math.min(Number(state.pick) || 0, state.list.length - 1));
   save(); tell(); if (petWin && !petWin.isDestroyed()) petWin.setBounds(petBounds());
