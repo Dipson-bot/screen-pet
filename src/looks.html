@@ -16,11 +16,15 @@
   button:disabled { opacity: .5; cursor: default; }
   .msg { color: var(--mut); font-size: 13px; }
   .msg.err { color: #dc2626; }
+  .tabs { display: flex; gap: 6px; margin: 0 0 12px; } .tabs button[aria-selected=true] { background: var(--acc); color: var(--accfg); border-color: var(--acc); }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; } .box h2 { margin: 0 0 8px; font-size: 15px; }
+  .rem { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); } .rem:first-child { border-top: 0; } .rem span { flex: 1; } .rem small { color: var(--mut); } .rem.off { opacity: .55; }
   main { padding: 14px 18px 40px; }
   .set { margin: 18px 0 8px; font-weight: 700; color: var(--mut); text-transform: uppercase; font-size: 12px; letter-spacing: .04em; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
   .look { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
   .look.on { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc) inset; }
+  .pic:not(.rk-special) * { animation: none !important; } /* thumbnails stay still (light on slow computers); double-click plays the Move */
   .pic { height: 150px; padding-top: 22px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
   .pic svg { width: 120px; height: 120px; overflow: visible; }
   .look input[type=text] { width: 100%; padding: 4px 7px; }
@@ -39,7 +43,9 @@
 </style></head>
 <body>
 <header>
-  <h1>Screen-pet looks</h1>
+  <h1>Screen-pet</h1>
+  <nav class="tabs" role="tablist"><button type="button" role="tab" data-tab="looks" aria-selected="true">Looks</button><button type="button" role="tab" data-tab="remind" aria-selected="false">Timer &amp; reminders</button></nav>
+  <div data-pane="looks">
   <div class="bar">
     <button type="button" class="pri" id="addPic">Add pictures</button>
     <button type="button" id="addSheet">Split a sheet</button>
@@ -47,14 +53,22 @@
     <span class="msg" id="msg" aria-live="polite"></span>
   </div>
   <div class="bar" style="margin-top:10px">
+    <input type="text" id="link" placeholder="Paste a link to a looks file (Google Drive share link or direct link)" aria-label="Link to a looks file" style="flex:1;min-width:260px">
+    <button type="button" id="getLink">Get looks</button>
+    <span class="msg" id="linkMsg" aria-live="polite"></span>
+  </div>
+  <div class="bar" style="margin-top:10px">
     <label>Saved list <select id="lists"></select></label>
-    <label>Switch looks <select id="turns"><option value="0">Off</option><option value="1">Every minute</option><option value="5">Every 5 minutes</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option></select></label>
-    <label>Play moves <select id="every"><option value="0">On a switch or double-click</option><option value="-1">All the time</option><option value="1">Every minute</option><option value="5">Every 5 minutes</option><option value="15">Every 15 minutes</option></select></label>
+    <label>Switch looks <select id="turns"><option value="0">Off</option><option value="-1">After each Move, then 1 sec</option><option value="0.5">Every 30 seconds</option><option value="1">Every minute</option><option value="2">Every 2 minutes</option><option value="3">Every 3 minutes</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option></select></label>
+    <label>Play moves <select id="every"><option value="0">Only on a switch or double-click</option><option value="-1">All the time (each Move, then 1 sec)</option><option value="0.5">Every 30 seconds</option><option value="1">Every minute</option><option value="2">Every 2 minutes</option><option value="3">Every 3 minutes</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option></select></label>
     <label>Move speed <select id="speed"><option value="900">Fast</option><option value="1500">Normal</option><option value="2500">Slow</option><option value="4000">Very slow</option></select></label>
+    <label>Pose <select id="still"><option value="0">Changing</option><option value="1">Static</option></select></label>
     <label>Size <select id="size"><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option><option value="xl">Extra large</option></select></label>
+  </div>
   </div>
 </header>
 <main>
+<div data-pane="looks">
   <section id="split" aria-label="Split a sheet">
     <div class="row" style="justify-content:space-between"><strong id="splitTitle">Split a sheet</strong><span class="msg" id="splitMsg" aria-live="polite"></span></div>
     <div id="splitAsk">
@@ -71,6 +85,29 @@
     <div class="row" id="cutBtns" hidden><button type="button" class="pri" id="cutAdd">Add the ticked looks</button><button type="button" id="cutCancel2">Cancel</button></div>
   </section>
   <div id="looks"></div>
+</div>
+<div data-pane="remind" hidden>
+  <section class="box" aria-labelledby="timH"><h2 id="timH">Timer</h2>
+    <div class="bar"><span id="tNow" class="msg">No timer running.</span></div>
+    <div class="bar" style="margin-top:8px">
+      <button type="button" data-min="5">5 min</button><button type="button" data-min="10">10 min</button><button type="button" data-min="15">15 min</button><button type="button" data-min="25">25 min</button><button type="button" data-min="45">45 min</button><button type="button" data-min="60">1 hour</button>
+      <label>or <input type="text" id="tMin" inputmode="numeric" maxlength="4" style="width:64px" aria-label="Minutes"> min</label>
+      <input type="text" id="tLabel" maxlength="120" placeholder="What for? (optional)" aria-label="Timer note" style="flex:1;min-width:160px">
+      <button type="button" class="pri" id="tStart">Start</button><button type="button" id="tStop" hidden>Stop</button>
+      <span class="msg" id="tMsg" aria-live="polite"></span>
+    </div>
+  </section>
+  <section class="box" aria-labelledby="remH"><h2 id="remH">Reminders</h2>
+    <div class="bar">
+      <input type="text" id="rText" maxlength="200" placeholder="Remind me to…" aria-label="Reminder" style="flex:1;min-width:200px">
+      <label>at <select id="rH" aria-label="Hour"></select> : <select id="rM" aria-label="Minute"></select></label>
+      <select id="rRep" aria-label="Repeat"><option value="once">Once</option><option value="daily">Every day</option><option value="weekdays">Weekdays (Mon-Fri)</option></select>
+      <button type="button" class="pri" id="rAdd">Add</button>
+      <span class="msg" id="rMsg" aria-live="polite"></span>
+    </div>
+    <div id="rList"></div>
+  </section>
+</div>
 </main>
 <script src="ranky-art.js"></script>
 <script src="sheet.js"></script>

@@ -103,10 +103,17 @@
   };
 
   // ---- Import a looks file (Export my looks in Personal ClickUp Manager makes one) ----
-  $("importFile").onclick = async () => {
-    const files = await window.pet.openFile("json"); if (!files.length) return;
-    let d; try { d = JSON.parse(files[0].text); } catch (e) { return say("That isn’t a looks file.", true); }
-    const L = d && d.pcmLooks === 1 && d.look && Array.isArray(d.look.list) ? d.look : null; if (!L) return say("That isn’t a looks file.", true);
+  $("importFile").onclick = async () => { const files = await window.pet.openFile("json"); if (files.length) say(await take(files[0].text)); };
+  $("getLink").onclick = async () => {
+    const link = $("link").value.trim(); if (!link) { $("linkMsg").textContent = "Paste the link first."; return; }
+    $("getLink").disabled = true; $("linkMsg").textContent = "Downloading the looks…";
+    try { const r = await window.pet.fetchLooks(link); $("linkMsg").textContent = r.error ? r.error : await take(r.text); }
+    finally { $("getLink").disabled = false; }
+  };
+  const turnsOf = (o) => (o.turnsMove ? -1 : Math.max(0, Math.min(1440, Number(o.turns) || 0))); // the extension's "each Move, then 1 sec" is -1 here
+  async function take(text) { // a looks file (Export my looks in Personal ClickUp Manager makes one): adds only the looks you don't have yet
+    let d; try { d = JSON.parse(text); } catch (e) { return "That isn’t a looks file."; }
+    const L = d && d.pcmLooks === 1 && d.look && Array.isArray(d.look.list) ? d.look : null; if (!L) return "That isn’t a looks file.";
     const img = (v) => typeof v === "string" && OK_SRC.test(v), txt = (v) => (typeof v === "string" ? v.slice(0, 120) : undefined);
     const clean = L.list.slice(0, 2000).filter((x) => x && img(x.src)).map((x) => { const y = { src: x.src, name: txt(x.name), set: txt(x.set), group: txt(x.group), note: txt(x.note), day: false };
       for (const k of ["mini", "small", "body", "aura"]) if (img(x[k])) y[k] = x[k];
@@ -115,24 +122,25 @@
       return y; });
     const fresh = !st.list.length, list = st.list.slice(), lists = (st.lists || []).slice(); let added = 0, nl = 0;
     for (const y of clean) if (!list.some((x) => (y.poses && x.poses && x.name && x.name === y.name && (!x.set || x.set === y.set)) || x.src === y.src)) { list.push(y); added++; }
-    for (const l of Array.isArray(L.lists) ? L.lists : []) if (l && typeof l.name === "string" && Array.isArray(l.marks) && lists.length < 30 && !lists.some((m) => m.name.toLowerCase() === l.name.toLowerCase())) { lists.push({ name: l.name.slice(0, 40), marks: l.marks.filter((k) => typeof k === "string").slice(0, 2000), turns: Number(l.turns) || 0 }); nl++; }
+    for (const l of Array.isArray(L.lists) ? L.lists : []) if (l && typeof l.name === "string" && Array.isArray(l.marks) && lists.length < 30 && !lists.some((m) => m.name.toLowerCase() === l.name.toLowerCase())) { lists.push({ name: l.name.slice(0, 40), marks: l.marks.filter((k) => typeof k === "string").slice(0, 2000), turns: turnsOf(l) }); nl++; }
     const patch = { list, lists };
     const P = fresh && d.prefs && typeof d.prefs === "object" ? d.prefs : null; // their switch and move setup, only when this app has no looks yet
     if (P) {
-      patch.turns = Math.max(0, Math.min(1440, Number(P.turns) || 0));
+      patch.turns = turnsOf(P);
       if ([900, 1500, 2500, 4000].includes(Number(P.moveMs))) patch.moveMs = Number(P.moveMs);
       if (Number.isFinite(Number(P.moveEvery))) patch.moveEvery = Math.max(-1, Math.min(240, Number(P.moveEvery)));
       const k = lists.findIndex((l) => typeof P.list === "string" && l.name.toLowerCase() === P.list.toLowerCase());
       if (k >= 0) { patch.listOn = k; const m = new Set(lists[k].marks); list.forEach((x) => { x.day = m.has(keyOf(x)); }); }
     }
     await put(patch);
-    say(added || nl ? "Added " + added + " look" + (added === 1 ? "" : "s") + (nl ? " and " + nl + " saved list" + (nl === 1 ? "" : "s") : "") + "." + (P ? " Switching and moves are set up the same way as the file." : "") : "You already have all of these looks.");
-  };
+    return added || nl ? "Added " + added + " look" + (added === 1 ? "" : "s") + (nl ? " and " + nl + " saved list" + (nl === 1 ? "" : "s") : "") + "." + (P ? " Switching and moves are set up the same way as the file." : "") : "You already have all of these looks.";
+  }
 
   // ---- settings row ----
   const num = (id, k) => { $(id).onchange = () => put({ [k]: Number($(id).value) }); };
   num("turns", "turns"); num("every", "moveEvery"); num("speed", "moveMs");
   $("size").onchange = () => put({ size: $("size").value });
+  $("still").onchange = () => put({ still: $("still").value === "1" });
   $("lists").onchange = () => {
     const k = Number($("lists").value);
     if (k < 0) return put({ listOn: -1 });
@@ -144,6 +152,7 @@
   function el(tag, attrs, kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === "text") e.textContent = v; else if (k.startsWith("on")) e[k] = v; else e.setAttribute(k, v); } (kids || []).forEach((c) => c && e.append(c)); return e; }
   function draw() {
     const sel = (id, v) => { const s = $(id); s.value = String(v); if (s.value !== String(v)) s.selectedIndex = 0; };
+    sel("still", st.still ? 1 : 0); if (document.activeElement !== $("link") && !$("link").value) $("link").value = st.link || ""; $("getLink").textContent = st.link && $("link").value.trim() === st.link ? "Update from link" : "Get looks"; drawRem();
     sel("turns", st.turns || 0); sel("every", st.moveEvery || 0); sel("speed", st.moveMs || 4000); sel("size", st.size || "normal");
     $("lists").replaceChildren(el("option", { value: "-1", text: st.lists.length ? "None (mark looks below)" : "None saved" }), ...st.lists.map((l, k) => el("option", { value: String(k), text: l.name + " (" + l.marks.length + ")" })));
     $("lists").value = String(st.listOn >= 0 && st.lists[st.listOn] ? st.listOn : -1);
@@ -176,6 +185,47 @@
     del.onclick = () => { if (del.dataset.sure) { const list = st.list.filter((_, k) => k !== i); put({ list, pick: Math.min(st.pick, list.length - 1) }); } else { del.dataset.sure = "1"; del.textContent = "Sure?"; setTimeout(() => { del.dataset.sure = ""; del.textContent = "Delete"; }, 3000); } };
     const wear = el("button", { type: "button", text: i === st.pick ? "Wearing" : "Wear" }); wear.disabled = i === st.pick; wear.onclick = () => put({ pick: i });
     return el("div", { class: "look" + (i === st.pick ? " on" : "") }, [pic, name, row1, el("div", { class: "row" }, [wear, del])]);
+  }
+
+  $("link").oninput = () => { $("getLink").textContent = st.link && $("link").value.trim() === st.link ? "Update from link" : "Get looks"; };
+
+  // ---- tabs ----
+  function tab(t) { document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === t))); document.querySelectorAll("[data-pane]").forEach((p) => { p.hidden = p.dataset.pane !== t; }); }
+  document.querySelectorAll("[data-tab]").forEach((b) => { b.onclick = () => tab(b.dataset.tab); });
+  window.pet.tab().then(tab); window.pet.onTab(tab);
+
+  // ---- timer ----
+  let remT = 0;
+  const startT = (min) => { min = Math.round(Number(min)); if (!(min > 0 && min <= 1440)) { $("tMsg").textContent = "Type minutes from 1 to 1440."; return; } $("tMsg").textContent = ""; window.pet.timer(min, $("tLabel").value.trim() || ""); };
+  document.querySelectorAll("[data-min]").forEach((b) => { b.onclick = () => startT(b.dataset.min); });
+  $("tStart").onclick = () => startT($("tMin").value); $("tStop").onclick = () => window.pet.timer(0);
+  // ---- reminders ----
+  $("rH").replaceChildren(...Array.from({ length: 24 }, (_, h) => el("option", { value: String(h), text: String(h).padStart(2, "0") })));
+  $("rM").replaceChildren(...Array.from({ length: 12 }, (_, k) => el("option", { value: String(k * 5), text: String(k * 5).padStart(2, "0") })));
+  { const n = new Date(Date.now() + 15 * 60000); $("rH").value = String(n.getHours()); $("rM").value = String(Math.floor(n.getMinutes() / 5) * 5); }
+  const hm = (r) => String(r.h).padStart(2, "0") + ":" + String(r.m).padStart(2, "0");
+  const REP = { once: "once", daily: "every day", weekdays: "weekdays" };
+  $("rAdd").onclick = async () => {
+    const text = $("rText").value.trim(); if (!text) { $("rMsg").textContent = "Type what to remind you about."; return; }
+    const h = Number($("rH").value), m = Number($("rM").value), rep = $("rRep").value, r = { id: String(Date.now()), text, h, m, repeat: rep };
+    if (rep === "once") { const d = new Date(); d.setHours(h, m, 0, 0); if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); r.at = d.getTime(); }
+    else { const n = new Date(); if (n.getHours() * 60 + n.getMinutes() >= h * 60 + m) r.last = n.getFullYear() + "-" + (n.getMonth() + 1) + "-" + n.getDate(); } // already past today: starts tomorrow
+    st = await window.pet.reminders((st.reminders || []).concat([r])); $("rText").value = ""; $("rMsg").textContent = "Added: " + hm(r) + ", " + REP[rep] + "."; drawRem();
+  };
+  function drawRem() {
+    const t = st.timer; clearTimeout(remT);
+    if (t) { const left = Math.max(0, t.end - Date.now()); $("tNow").textContent = "Running: " + Math.floor(left / 60000) + ":" + String(Math.floor(left / 1000) % 60).padStart(2, "0") + " left" + (t.label && !/ minutes are up!$/.test(t.label) ? " (" + t.label + ")" : ""); remT = setTimeout(drawRem, 1000); }
+    else $("tNow").textContent = "No timer running.";
+    $("tStop").hidden = !t;
+    const box = $("rList"); box.replaceChildren();
+    const rs = st.reminders || []; if (!rs.length) { box.append(el("p", { class: "msg", text: "No reminders yet." })); return; }
+    rs.forEach((r, i) => {
+      const when = r.repeat === "once" ? new Date(r.at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) + " " + hm(r) : hm(r) + ", " + REP[r.repeat];
+      const del = el("button", { type: "button", text: "Delete" }); del.onclick = async () => { st = await window.pet.reminders(rs.filter((_, k) => k !== i)); drawRem(); };
+      const tog = el("button", { type: "button", text: r.off ? (r.repeat === "once" ? "Done" : "Turn on") : "Turn off" }); tog.disabled = r.off && r.repeat === "once";
+      tog.onclick = async () => { st = await window.pet.reminders(rs.map((x, k) => (k === i ? Object.assign({}, x, { off: !x.off }) : x))); drawRem(); };
+      box.append(el("div", { class: "rem" + (r.off ? " off" : "") }, [el("span", { text: r.text }), el("small", { text: when }), tog, del]));
+    });
   }
 
   window.pet.get().then((s) => { st = s; draw(); });

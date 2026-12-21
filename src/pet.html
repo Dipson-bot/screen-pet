@@ -2,22 +2,34 @@
 <html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src data:">
 <style>
-  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
-  #me { position: absolute; left: 30px; right: 30px; bottom: 8px; aspect-ratio: 1; cursor: grab; transform-origin: 50% 90%;
-    animation: bob 2.6s ease-in-out infinite; filter: drop-shadow(0 8px 10px rgba(0,0,0,.28)); }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; font: 600 12px/1.35 system-ui, -apple-system, "Segoe UI", Ubuntu, sans-serif; }
+  /* the window: 64 px for the bubble on top, the pet, 26 px for the timer below */
+  #me { position: absolute; left: 50%; bottom: 30px; width: var(--px, 130px); height: var(--px, 130px); margin-left: calc(var(--px, 130px) / -2); cursor: grab; transform-origin: 50% 90%;
+    filter: drop-shadow(0 6px 8px rgba(0,0,0,.28)); }
+  /* no endless idle animation: a see-through window that animates is redrawn 60 times a second, which is heavy on slow computers.
+     Poses switch from a timer (pet.js), so the window is redrawn only when the pose changes. */
+  #me:not(.mvcss) * { animation: none !important; transition: none !important; }
   #me svg { width: 100%; height: 100%; overflow: visible; }
   #me .pet-drop { display: none; }
   body.run #me { cursor: grabbing; animation: none; transform: scale(1.06, .95); }
   body.land #me { animation: land .5s cubic-bezier(.3,1.6,.5,1); }
-  #empty { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; font: 600 12px/1.3 system-ui, -apple-system, "Segoe UI", Ubuntu, sans-serif;
-    color: #1c1d21; background: rgba(255,255,255,.92); border-radius: 14px; margin: 10px; padding: 8px; cursor: pointer; }
-  body.none #empty { display: flex; } body.none #me { display: none; }
-  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+  #bub { position: absolute; left: 6px; right: 6px; top: 4px; max-height: 52px; overflow: hidden; padding: 6px 10px; border-radius: 12px; display: none; cursor: pointer;
+    background: #fff; color: #1c1d21; border: 1px solid #e3e4e8; box-shadow: 0 4px 14px rgba(20,22,28,.2); }
+  #bub.on { display: block; }
+  @media (prefers-color-scheme: dark) { #bub { background: #23252b; color: #eef0f4; border-color: #3a3e47; } }
+  #pill { position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); display: none; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+    background: rgba(24,24,27,.9); color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+  #pill.on { display: flex; }
+  #pill button { border: 0; border-radius: 6px; padding: 0 5px; font: inherit; font-size: 11px; background: #3f3f46; color: #fff; cursor: pointer; }
+  #empty { position: absolute; left: 50%; bottom: 30px; width: 130px; margin-left: -65px; display: none; text-align: center; color: #1c1d21; background: rgba(255,255,255,.94); border-radius: 14px; padding: 10px 8px; cursor: pointer; }
+  body.none #empty { display: block; } body.none #me { display: none; }
   @keyframes land { 0% { transform: scale(1.18, .78); } 55% { transform: scale(.94, 1.08); } 100% { transform: none; } }
 </style></head>
 <body class="rk-nologo">
+<div id="bub" role="status" aria-live="polite" title="Click to close"></div>
 <div id="me" class="rk-nologo"></div>
 <div id="empty">Right-click me<br>› Manage looks<br>to add a look</div>
+<div id="pill" title="Timer"><span id="pt"></span><button type="button" id="pstop" title="Stop the timer">Stop</button></div>
 <script src="ranky-art.js"></script>
 <script src="pet.js"></script>
 </body></html>

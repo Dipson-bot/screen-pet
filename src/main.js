@@ -1,14 +1,18 @@
 // Screen-pet: a pet that sits on your desktop and wears the looks you add.
-const { app, BrowserWindow, ipcMain, Menu, Tray, screen, dialog, nativeImage } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, Tray, screen, dialog, nativeImage, Notification } = require("electron");
 const fs = require("fs");
 const path = require("path");
 
+if (process.platform === "linux") app.commandLine.appendSwitch("enable-transparent-visuals"); // see-through windows on Linux
+// software drawing: the pet is one small picture, and this saves ~70 MB (no graphics-card process) at the same CPU
+if (process.platform !== "linux") app.disableHardwareAcceleration(); // not on Linux: there it can turn the see-through window black
 if (process.env.SCREEN_PET_DATA) app.setPath("userData", process.env.SCREEN_PET_DATA); // tests: a throwaway data folder
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 const DATA = () => path.join(app.getPath("userData"), "screen-pet.json");
 const SIZES = { small: 90, normal: 130, large: 190, xl: 260 };
-const DEF = { list: [], pick: 0, lists: [], listOn: -1, turns: 0, moveMs: 4000, moveEvery: 0, size: "normal", pos: null, hidden: false };
+const DEF = { list: [], pick: 0, lists: [], listOn: -1, turns: 0, moveMs: 4000, moveEvery: 0, size: "normal", still: false, link: "", timer: null, reminders: [], pos: null, hidden: false };
+const TOP = 64, BOTTOM = 26; // room above the pet for its speech bubble, below for the timer
 let state = load(), petWin = null, lookWin = null, tray = null, saveT = 0;
 
 function load() {
@@ -18,12 +22,15 @@ function save() { // written a moment later, so a burst of changes is one write;
   clearTimeout(saveT);
   saveT = setTimeout(() => { try { const f = DATA(); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + ".tmp", JSON.stringify(state)); fs.renameSync(f + ".tmp", f); } catch (e) { console.error("save failed", e); } }, 300);
 }
-const pub = () => ({ list: state.list, pick: state.pick, lists: state.lists, listOn: state.listOn, turns: state.turns, moveMs: state.moveMs, moveEvery: state.moveEvery, size: state.size });
-function tell() { for (const w of [petWin, lookWin]) if (w && !w.isDestroyed()) w.webContents.send("state", pub()); updateMenu(); }
+const pub = () => ({ list: state.list, pick: state.pick, lists: state.lists, listOn: state.listOn, turns: state.turns, moveMs: state.moveMs, moveEvery: state.moveEvery, size: state.size, still: !!state.still, link: state.link || "", timer: state.timer, reminders: state.reminders || [] });
+// the pet window gets a short note per look (marked? which picture?) and asks for the one look it wears, so it never holds all the pictures
+const petPub = () => Object.assign(pub(), { list: state.list.map((x) => ({ day: !!x.day, k: String(x.src).length + "|" + (x.stay || 0) + "|" + (x.name || "") })) });
+const isPet = (e) => petWin && !petWin.isDestroyed() && e.sender === petWin.webContents;
+function tell() { if (petWin && !petWin.isDestroyed()) petWin.webContents.send("state", petPub()); if (lookWin && !lookWin.isDestroyed()) lookWin.webContents.send("state", pub()); updateMenu(); }
 
 // ---- the pet window ----
 function petBounds() {
-  const px = SIZES[state.size] || SIZES.normal, w = px + 60, h = px + 50;
+  const px = SIZES[state.size] || SIZES.normal, w = Math.max(px + 60, 210), h = px + 30 + TOP + BOTTOM;
   let p = state.pos;
   const ok = p && screen.getAllDisplays().some((d) => { const a = d.workArea; return p.x >= a.x - w / 2 && p.y >= a.y - h / 2 && p.x < a.x + a.width - w / 2 && p.y < a.y + a.height - h / 2; });
   if (!ok) { const a = screen.getPrimaryDisplay().workArea; p = { x: a.x + a.width - w - 24, y: a.y + a.height - h - 8 }; }
@@ -37,6 +44,7 @@ function showPet() {
   }));
   petWin.setAlwaysOnTop(true, "floating");
   if (process.platform === "darwin") petWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  if (process.platform !== "linux") petWin.setIgnoreMouseEvents(true, { forward: true });
   petWin.loadFile(path.join(__dirname, "pet.html"));
   petWin.once("ready-to-show", () => petWin.showInactive());
   petWin.on("closed", () => { petWin = null; });
@@ -44,8 +52,9 @@ function showPet() {
 function setHidden(h) { state.hidden = h; save(); if (h) { if (petWin && !petWin.isDestroyed()) petWin.close(); } else showPet(); updateMenu(); }
 
 // ---- the Looks window ----
-function openLooks() {
-  if (lookWin && !lookWin.isDestroyed()) { lookWin.show(); lookWin.focus(); return; }
+function openLooks(tab) {
+  if (tab === "remind" || tab === "looks") openTab = tab; else openTab = "looks";
+  if (lookWin && !lookWin.isDestroyed()) { lookWin.webContents.send("tab", openTab); lookWin.show(); lookWin.focus(); return; }
   lookWin = new BrowserWindow({ width: 900, height: 720, minWidth: 640, minHeight: 480, title: "Screen-pet looks", autoHideMenuBar: true, icon: iconPath(),
     webPreferences: { preload: path.join(__dirname, "looks-preload.js"), contextIsolation: true, nodeIntegration: false } });
   lookWin.loadFile(path.join(__dirname, "looks.html"));
@@ -53,15 +62,20 @@ function openLooks() {
 }
 
 // ---- menus ----
-const EVERY = [[0, "Off"], [1, "Every minute"], [5, "Every 5 minutes"], [15, "Every 15 minutes"], [30, "Every 30 minutes"], [60, "Every hour"]];
+// the same choices as Ranky in Personal ClickUp Manager, so an imported looks file shows its own settings; turns -1 = after each Move, then 1 sec
+const EVERY = [[0,"Off"],[-1,"After each Move, then 1 sec"],[0.5,"Every 30 seconds"],[1,"Every minute"],[2,"Every 2 minutes"],[3,"Every 3 minutes"],[5,"Every 5 minutes"],[10,"Every 10 minutes"],[15,"Every 15 minutes"],[30,"Every 30 minutes"],[60,"Every hour"]];
+const MOVES = [[0,"Only on a switch or double-click"],[-1,"All the time (each Move, then 1 sec)"],[0.5,"Every 30 seconds"],[1,"Every minute"],[2,"Every 2 minutes"],[3,"Every 3 minutes"],[5,"Every 5 minutes"],[10,"Every 10 minutes"],[15,"Every 15 minutes"],[30,"Every 30 minutes"],[60,"Every hour"]];
 const SPEED = [[900, "Fast"], [1500, "Normal"], [2500, "Slow"], [4000, "Very slow"]];
 function menuTemplate() {
   const marked = state.list.length; // with none marked, all looks take turns
   return [
     { label: "Looks", submenu: state.list.length ? state.list.slice(0, 60).map((x, i) => ({ label: (x.name || "Look " + (i + 1)).slice(0, 40), type: "radio", checked: i === state.pick, click: () => { state.pick = i; save(); tell(); } })) : [{ label: "No looks yet", enabled: false }] },
     { label: "Switch looks", submenu: EVERY.map(([v, l]) => ({ label: l, type: "radio", checked: (state.turns || 0) === v, enabled: !v || marked > 1, click: () => { state.turns = v; save(); tell(); } })).concat(marked > 1 ? [] : [{ type: "separator" }, { label: "Add 2 or more looks first", enabled: false }]) },
-    { label: "Play moves", submenu: [[0, "Only on a switch or double-click"], [-1, "All the time"], [1, "Every minute"], [5, "Every 5 minutes"], [15, "Every 15 minutes"]].map(([v, l]) => ({ label: l, type: "radio", checked: (state.moveEvery || 0) === v, click: () => { state.moveEvery = v; save(); tell(); } })) },
+    { label: "Play moves", submenu: MOVES.map(([v, l]) => ({ label: l, type: "radio", checked: (state.moveEvery || 0) === v, click: () => { state.moveEvery = v; save(); tell(); } })) },
     { label: "Move speed", submenu: SPEED.map(([v, l]) => ({ label: l, type: "radio", checked: state.moveMs === v, click: () => { state.moveMs = v; save(); tell(); } })) },
+    { label: "Pose", submenu: [[false, "Changing (plays its moves)"], [true, "Static (one pose, nothing moves)"]].map(([v, l]) => ({ label: l, type: "radio", checked: !!state.still === v, click: () => { state.still = v; save(); tell(); } })) },
+    { label: state.timer ? "Timer (running)" : "Timer", submenu: [5, 10, 15, 25, 30, 45, 60].map((m) => ({ label: m + " minutes", click: () => startTimer(m) })).concat(state.timer ? [{ type: "separator" }, { label: "Stop the timer", click: () => stopTimer() }] : []) },
+    { label: "Reminders…", click: () => openLooks("remind") },
     { label: "Size", submenu: [["small", "Small"], ["normal", "Normal"], ["large", "Large"], ["xl", "Extra large"]].map(([v, l]) => ({ label: l, type: "radio", checked: state.size === v, click: () => { state.size = v; save(); if (petWin && !petWin.isDestroyed()) petWin.setBounds(petBounds()); tell(); } })) },
     { type: "separator" },
     { label: "Manage looks…", click: openLooks },
@@ -86,8 +100,63 @@ function makeTray() {
 }
 
 // ---- messages from the windows ----
-let drag = null;
-ipcMain.handle("get", () => pub());
+let drag = null, openTab = "looks";
+ipcMain.handle("tab", () => openTab);
+ipcMain.on("mouse", (e, over) => { if (petWin && !petWin.isDestroyed() && process.platform !== "linux") petWin.setIgnoreMouseEvents(!over, { forward: true }); });
+
+// ---- timer and reminders: a single check every 15 s, the timer's own end on a timeout ----
+let timerT = 0;
+function alert(text) {
+  if (petWin && !petWin.isDestroyed()) petWin.webContents.send("say", { text, move: true });
+  try { if (Notification.isSupported()) new Notification({ title: "Screen-pet", body: text, icon: iconPath(), silent: false }).show(); } catch (e) {}
+}
+function armTimer() {
+  clearTimeout(timerT); const t = state.timer; if (!t) return;
+  const left = t.end - Date.now();
+  if (left <= 0) { state.timer = null; save(); tell(); alert(t.label || "Time is up!"); return; }
+  timerT = setTimeout(armTimer, Math.min(left, 2147483000));
+}
+function startTimer(min, label) { state.timer = { end: Date.now() + min * 60000, min, label: String(label || min + " minutes are up!").slice(0, 120) }; save(); tell(); armTimer(); }
+function stopTimer() { state.timer = null; clearTimeout(timerT); save(); tell(); }
+const dayKey = (d) => d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+function checkReminders() {
+  const now = new Date(), today = dayKey(now), mins = now.getHours() * 60 + now.getMinutes(); let changed = false;
+  for (const r of state.reminders || []) {
+    if (r.off) continue;
+    if (r.repeat === "once") { if (r.at && Date.now() >= r.at) { alert(r.text); r.off = true; changed = true; } continue; }
+    const weekday = now.getDay() >= 1 && now.getDay() <= 5;
+    if (r.repeat === "weekdays" && !weekday) continue;
+    if (mins >= r.h * 60 + r.m && r.last !== today && mins - (r.h * 60 + r.m) < 60) { r.last = today; alert(r.text); changed = true; } // a missed one (computer asleep) still comes within the hour
+  }
+  if (changed) { state.reminders = state.reminders.filter((r) => !(r.off && r.repeat === "once" && Date.now() - r.at > 86400000)); save(); tell(); }
+}
+ipcMain.handle("timer", (e, min, label) => { if (Number(min) > 0) startTimer(Math.min(1440, Number(min)), label); else stopTimer(); return pub(); });
+ipcMain.handle("reminders", (e, list) => { // from the window: text, time and repeat only
+  state.reminders = (Array.isArray(list) ? list : []).slice(0, 50).map((r) => ({ id: String(r.id || Date.now() + Math.random()).slice(0, 40), text: String(r.text || "Reminder").slice(0, 200), h: Math.max(0, Math.min(23, Number(r.h) || 0)), m: Math.max(0, Math.min(59, Number(r.m) || 0)),
+    repeat: ["once", "daily", "weekdays"].includes(r.repeat) ? r.repeat : "once", at: Number(r.at) || 0, last: r.last || "", off: !!r.off }));
+  save(); tell(); return pub();
+});
+
+// ---- Get looks from a link: a Google Drive share link or any direct link to a looks file ----
+ipcMain.handle("fetch-looks", async (e, link) => {
+  const raw = String(link || "").trim(); let u;
+  try { u = new URL(raw); } catch (err) { return { error: "That isn’t a link." }; }
+  if (!/^https?:$/.test(u.protocol)) return { error: "Use an https link." };
+  const id = (raw.match(/\/file\/d\/([\w-]{20,})/) || raw.match(/[?&]id=([\w-]{20,})/) || [])[1];
+  const url = /(^|\.)google\.com$/.test(u.hostname) && id ? "https://drive.usercontent.google.com/download?id=" + id + "&export=download&confirm=t" : raw;
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 180000);
+    const r = await fetch(url, { redirect: "follow", signal: ctl.signal }); clearTimeout(t);
+    if (!r.ok) return { error: "The link answered " + r.status + (r.status === 404 || r.status === 403 ? ": check that it is shared with anyone who has the link." : ".") };
+    const len = Number(r.headers.get("content-length")) || 0; if (len > 300 * 1048576) return { error: "That file is over 300 MB." };
+    const text = await r.text();
+    if (/^\s*</.test(text)) return { error: "The link gave a web page, not a looks file: share it with anyone who has the link." };
+    state.link = raw.slice(0, 500); save();
+    return { text };
+  } catch (err) { return { error: err && err.name === "AbortError" ? "The download took too long." : "Couldn’t download it: " + String((err && err.message) || err).slice(0, 120) }; }
+});
+ipcMain.handle("get", (e) => (isPet(e) ? petPub() : pub()));
+ipcMain.handle("look", (e, i) => state.list[Number(i)] || null);
 ipcMain.on("menu", () => { if (petWin && !petWin.isDestroyed()) Menu.buildFromTemplate(menuTemplate()).popup({ window: petWin }); });
 ipcMain.on("drag", (e, kind, x, y) => {
   if (!petWin || petWin.isDestroyed()) return;
@@ -98,7 +167,7 @@ ipcMain.on("drag", (e, kind, x, y) => {
   if (kind === "end") { drag = null; state.pos = { x: nx, y: ny }; save(); }
 });
 ipcMain.handle("set", (e, patch) => { // from the Looks window: only these keys
-  for (const k of ["list", "pick", "lists", "listOn", "turns", "moveMs", "moveEvery", "size"]) if (patch && k in patch) state[k] = patch[k];
+  for (const k of ["list", "pick", "lists", "listOn", "turns", "moveMs", "moveEvery", "size", "still"]) if (patch && k in patch) state[k] = patch[k];
   if (!Array.isArray(state.list)) state.list = [];
   state.pick = Math.max(0, Math.min(Number(state.pick) || 0, state.list.length - 1));
   save(); tell(); if (petWin && !petWin.isDestroyed()) petWin.setBounds(petBounds());
@@ -122,6 +191,7 @@ app.whenReady().then(() => {
   if (process.platform === "darwin" && app.dock) app.dock.hide(); // a pet, not a window app: it lives in the menu bar
   makeTray();
   if (!state.hidden) showPet();
+  armTimer(); checkReminders(); setInterval(checkReminders, 15000);
   if (!state.list.length) openLooks(); // first run: show where looks are added
   screen.on("display-removed", () => { if (petWin && !petWin.isDestroyed()) petWin.setBounds(petBounds()); });
 });
