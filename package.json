@@ -1,0 +1,31 @@
+{
+  "name": "screen-pet",
+  "productName": "Screen-pet",
+  "version": "0.1.0",
+  "description": "A pet for your desktop that wears the looks you add",
+  "main": "src/main.js",
+  "author": "Dipson-bot",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis",
+    "dist:mac": "electron-builder --mac dmg --arm64 --x64",
+    "dist:linux": "electron-builder --linux AppImage deb rpm --x64"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.dipsonbot.screenpet",
+    "productName": "Screen-pet",
+    "directories": { "output": "release", "buildResources": "build" },
+    "files": ["src/**/*", "package.json"],
+    "win": { "target": "nsis", "icon": "build/icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "runAfterFinish": true, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "Screen-pet", "artifactName": "Screen-pet-Setup.${ext}" },
+    "mac": { "target": [{ "target": "dmg", "arch": ["arm64", "x64"] }], "icon": "build/icon.png", "category": "public.app-category.entertainment", "artifactName": "Screen-pet-${arch}.${ext}", "identity": null },
+    "linux": { "target": ["AppImage", "deb", "rpm"], "icon": "build/icon.png", "category": "Utility", "artifactName": "Screen-pet-linux.${ext}", "maintainer": "Dipson-bot <72684581+Dipson-bot@users.noreply.github.com>", "synopsis": "A pet for your desktop that wears the looks you add" },
+    "afterPack": "scripts/adhoc-sign.js"
+  }
+}

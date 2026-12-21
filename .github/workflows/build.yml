@@ -1,0 +1,57 @@
+# Builds Screen-pet for Windows, macOS and Linux.
+# Pushing a tag vX.Y.Z builds all three and attaches the installers to that GitHub release.
+# Can also be started by hand (Actions > Build > Run workflow): the installers are then kept as the run's Artifacts.
+# The installers are unsigned.
+name: Build
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            script: dist
+          - os: macos-latest
+            script: dist:mac
+          - os: ubuntu-latest
+            script: dist:linux
+    runs-on: ${{ matrix.os }}
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Linux packaging tools (rpm for Fedora)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm ruby ruby-dev build-essential && sudo gem install --no-document fpm && echo "USE_SYSTEM_FPM=true" >> "$GITHUB_ENV"
+      - run: npm install
+      - run: npm run ${{ matrix.script }} -- --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screen-pet-${{ matrix.os }}
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.AppImage
+            release/*.deb
+            release/*.rpm
+          if-no-files-found: error
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Screen-pet ${GITHUB_REF_NAME#v}" --notes "A pet for your desktop that wears the looks you add." || true
+          for f in release/Screen-pet-*.exe release/Screen-pet-*.dmg release/Screen-pet-*.AppImage release/Screen-pet-*.deb release/Screen-pet-*.rpm; do
+            if [ -f "$f" ]; then gh release upload "$GITHUB_REF_NAME" "$f" --clobber; fi
+          done

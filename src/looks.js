@@ -1,0 +1,183 @@
+// The Looks window: add pictures, split sheets, import a looks file, and choose what the pet wears.
+(function () {
+  "use strict";
+  const A = window.PcmRankyArt, S = window.ScreenPetSheet, $ = (id) => document.getElementById(id);
+  const css = document.createElement("style"); css.textContent = A.css; document.head.appendChild(css);
+  const OK_SRC = /^data:image\/(png|gif|webp|jpeg|svg\+xml)[;,]/;
+  const keyOf = (x) => (x.set || "") + "|" + (x.name || "");
+  let st = { list: [], lists: [], listOn: -1 }, msgT = 0;
+
+  function say(t, err) { const m = $("msg"); m.textContent = t || ""; m.classList.toggle("err", !!err); clearTimeout(msgT); if (t) msgT = setTimeout(() => { m.textContent = ""; }, 12000); }
+  async function put(patch) { st = await window.pet.set(patch); draw(); }
+  const has = (c) => st.list.some((x) => (c.poses && x.poses && x.name && x.name === c.name && (!x.set || x.set === c.set)) || x.src === c.src);
+
+  // a look made here gets its eyes (the face moods) and colour the same way as in the extension
+  async function finish(x) {
+    try { if (!("eyes" in x)) x.eyes = await S.findEyes(x.src); } catch (e) { x.eyes = null; }
+    try { x.tone = await S.toneOf(x.aura || x.src); } catch (e) {}
+    try { if (!x.mini) x.mini = await S.smallOf(x.src, 128, 0.7); } catch (e) {}
+    x.badge = null; x.bv = 29; return x;
+  }
+  async function shrink(src) { // a big photo is kept at 512 px: enough for the largest pet size
+    if (/^data:image\/(svg|gif)/.test(src)) return src;
+    const img = new Image(); img.src = src; await img.decode();
+    const m = Math.max(img.naturalWidth, img.naturalHeight); if (m <= 512 && src.length < 700000) return src;
+    const k = Math.min(1, 512 / m), c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height); return c.toDataURL("image/webp", 0.9);
+  }
+
+  // ---- Add pictures: each picture is one look; a green-screen background is cut out ----
+  $("addPic").onclick = async () => {
+    const files = await window.pet.openFile("pic"); if (!files.length) return;
+    say("Adding " + files.length + " picture" + (files.length === 1 ? "" : "s") + "…");
+    const add = [], bad = [];
+    for (const f of files) {
+      if (f.error || !OK_SRC.test(f.src || "")) { bad.push(f.name); continue; }
+      try {
+        let src = await shrink(f.src);
+        const green = await isGreen(src); if (green) { const cut = await S.cutPoses(src, { cols: 1, cell: 0, title: "", looks: [{ name: "", group: "", note: "", y: 0, boxes: [green.box], cells: [green.cell] }] }); if (cut[0]) src = cut[0].src; }
+        add.push(await finish({ src, name: f.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").slice(0, 40), set: "My pictures" }));
+      } catch (e) { bad.push(f.name); }
+    }
+    const fresh = add.filter((x) => !has(x));
+    if (fresh.length) await put({ list: st.list.concat(fresh), pick: st.list.length });
+    say((fresh.length ? "Added " + fresh.length + " look" + (fresh.length === 1 ? "" : "s") + "." : "Those pictures are already added.") + (bad.length ? " Couldn’t read " + bad.join(", ") + "." : ""), !fresh.length && bad.length);
+  };
+  async function isGreen(src) { // mostly #00FF00 around the edge: a green-screen picture
+    const img = new Image(); img.src = src; await img.decode();
+    const w = img.naturalWidth, h = img.naturalHeight, c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    const D = g.getImageData(0, 0, w, h).data, gr = (x, y) => { const p = (y * w + x) * 4; return D[p + 3] > 200 && D[p + 1] > 160 && D[p + 1] - Math.max(D[p], D[p + 2]) > 90; };
+    let n = 0, t = 0; for (let x = 0; x < w; x += 4) { t += 2; n += gr(x, 0) + gr(x, h - 1); } for (let y = 0; y < h; y += 4) { t += 2; n += gr(0, y) + gr(w - 1, y); }
+    if (n / t < 0.8) return null;
+    return { box: [0, 0, w, h], cell: [0, 0, w, h] };
+  }
+
+  // ---- Split a sheet ----
+  let sheet = null, cuts = [];
+  const sp = $("split");
+  $("addSheet").onclick = async () => {
+    const files = await window.pet.openFile("pic"); if (!files.length) return;
+    const f = files[0]; if (f.error || !OK_SRC.test(f.src || "")) return say("Couldn’t read " + f.name + ".", true);
+    sheet = { src: f.src, name: f.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").replace(/\s*anime avatars\s*$/i, "").trim().slice(0, 40) };
+    cuts = []; $("cuts").innerHTML = ""; $("cutBtns").hidden = true; sp.classList.add("on"); $("splitTitle").textContent = "Split " + f.name;
+    const meta = S.sheetList(sheet.src);
+    if (meta) { $("splitAsk").hidden = true; await cut(meta, "poses"); } // a named sheet knows its own looks
+    else { $("splitAsk").hidden = false; $("splitMsg").textContent = ""; }
+    sp.scrollIntoView({ behavior: "smooth" });
+  };
+  async function cut(meta, kind) {
+    $("splitMsg").textContent = "Finding the looks…"; $("cutGo").disabled = true;
+    try {
+      if (kind === "poses") cuts = await S.cutPoses(sheet.src, meta);
+      else cuts = (await S.sliceSheet(sheet.src)).map((c, k) => Object.assign(c, { set: sheet.name || "My sheet", name: (meta && meta.names && meta.names[k]) || (sheet.name || "Look") + " " + (k + 1) }));
+      for (const c of cuts) { if (!c.set) c.set = sheet.name || "My sheet"; await finish(c); }
+      $("splitAsk").hidden = true;
+      $("cuts").innerHTML = ""; cuts.forEach((c, i) => {
+        const l = document.createElement("label"), b = document.createElement("input"), im = document.createElement("img"), s = document.createElement("span");
+        b.type = "checkbox"; b.checked = !has(c); b.dataset.i = i; im.src = c.src; im.alt = ""; s.textContent = c.name + (c.poses ? " · 4 poses" : "") + (has(c) ? " (added)" : "");
+        l.append(b, im, s); $("cuts").append(l);
+      });
+      $("cutBtns").hidden = !cuts.length;
+      $("splitMsg").textContent = cuts.length ? "Found " + cuts.length + " look" + (cuts.length === 1 ? "" : "s") + ". Untick any you don’t want." : "No looks found on this sheet.";
+    } catch (e) { $("splitMsg").textContent = "Couldn’t split this sheet: " + String((e && e.message) || e); }
+    finally { $("cutGo").disabled = false; }
+  }
+  $("cutGo").onclick = async () => {
+    const kind = document.querySelector("input[name=kind]:checked").value, names = $("names").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).slice(0, 60);
+    if (kind === "plain") return cut({ names }, "plain");
+    // rows of 4 poses: the number of rows from the names, else from the picture's shape (square cells)
+    const img = new Image(); img.src = sheet.src; await img.decode();
+    const rows = names.length || Math.max(1, Math.round(img.naturalHeight / (img.naturalWidth / 4)));
+    const nm = Array.from({ length: rows }, (_, k) => names[k] || (sheet.name || "Look") + " " + (k + 1));
+    cut(await S.gridMeta(sheet.src, { series: sheet.name, names: nm }), "poses");
+  };
+  const closeSplit = () => { sp.classList.remove("on"); sheet = null; cuts = []; $("cuts").innerHTML = ""; $("names").value = ""; };
+  $("cutCancel").onclick = closeSplit; $("cutCancel2").onclick = closeSplit;
+  $("cutAdd").onclick = async () => {
+    const pick = [...$("cuts").querySelectorAll("input:checked")].map((b) => cuts[Number(b.dataset.i)]).filter(Boolean);
+    if (!pick.length) return say("Tick at least one look.", true);
+    // a look already added is replaced (same name in the same set), the rest are added
+    const list = st.list.slice(); let added = 0;
+    for (const c of pick) { const j = list.findIndex((x) => x.name === c.name && (x.set || "") === (c.set || "") && c.poses && x.poses); if (j >= 0) list[j] = Object.assign({}, c, { day: list[j].day }); else { list.push(c); added++; } }
+    await put({ list }); closeSplit(); say("Added " + added + " look" + (added === 1 ? "" : "s") + (pick.length > added ? ", replaced " + (pick.length - added) : "") + ".");
+  };
+
+  // ---- Import a looks file (Export my looks in Personal ClickUp Manager makes one) ----
+  $("importFile").onclick = async () => {
+    const files = await window.pet.openFile("json"); if (!files.length) return;
+    let d; try { d = JSON.parse(files[0].text); } catch (e) { return say("That isn’t a looks file.", true); }
+    const L = d && d.pcmLooks === 1 && d.look && Array.isArray(d.look.list) ? d.look : null; if (!L) return say("That isn’t a looks file.", true);
+    const img = (v) => typeof v === "string" && OK_SRC.test(v), txt = (v) => (typeof v === "string" ? v.slice(0, 120) : undefined);
+    const clean = L.list.slice(0, 2000).filter((x) => x && img(x.src)).map((x) => { const y = { src: x.src, name: txt(x.name), set: txt(x.set), group: txt(x.group), note: txt(x.note), day: false };
+      for (const k of ["mini", "small", "body", "aura"]) if (img(x[k])) y[k] = x[k];
+      for (const k of ["poses", "smallPoses"]) if (Array.isArray(x[k]) && x[k].every(img)) y[k] = x[k].slice(0, 8);
+      for (const k of ["eyes", "tail", "move", "tone", "bv", "stay"]) if (x[k] !== undefined && JSON.stringify(x[k]).length < 2000000) y[k] = x[k];
+      return y; });
+    const fresh = !st.list.length, list = st.list.slice(), lists = (st.lists || []).slice(); let added = 0, nl = 0;
+    for (const y of clean) if (!list.some((x) => (y.poses && x.poses && x.name && x.name === y.name && (!x.set || x.set === y.set)) || x.src === y.src)) { list.push(y); added++; }
+    for (const l of Array.isArray(L.lists) ? L.lists : []) if (l && typeof l.name === "string" && Array.isArray(l.marks) && lists.length < 30 && !lists.some((m) => m.name.toLowerCase() === l.name.toLowerCase())) { lists.push({ name: l.name.slice(0, 40), marks: l.marks.filter((k) => typeof k === "string").slice(0, 2000), turns: Number(l.turns) || 0 }); nl++; }
+    const patch = { list, lists };
+    const P = fresh && d.prefs && typeof d.prefs === "object" ? d.prefs : null; // their switch and move setup, only when this app has no looks yet
+    if (P) {
+      patch.turns = Math.max(0, Math.min(1440, Number(P.turns) || 0));
+      if ([900, 1500, 2500, 4000].includes(Number(P.moveMs))) patch.moveMs = Number(P.moveMs);
+      if (Number.isFinite(Number(P.moveEvery))) patch.moveEvery = Math.max(-1, Math.min(240, Number(P.moveEvery)));
+      const k = lists.findIndex((l) => typeof P.list === "string" && l.name.toLowerCase() === P.list.toLowerCase());
+      if (k >= 0) { patch.listOn = k; const m = new Set(lists[k].marks); list.forEach((x) => { x.day = m.has(keyOf(x)); }); }
+    }
+    await put(patch);
+    say(added || nl ? "Added " + added + " look" + (added === 1 ? "" : "s") + (nl ? " and " + nl + " saved list" + (nl === 1 ? "" : "s") : "") + "." + (P ? " Switching and moves are set up the same way as the file." : "") : "You already have all of these looks.");
+  };
+
+  // ---- settings row ----
+  const num = (id, k) => { $(id).onchange = () => put({ [k]: Number($(id).value) }); };
+  num("turns", "turns"); num("every", "moveEvery"); num("speed", "moveMs");
+  $("size").onchange = () => put({ size: $("size").value });
+  $("lists").onchange = () => {
+    const k = Number($("lists").value);
+    if (k < 0) return put({ listOn: -1 });
+    const l = st.lists[k]; if (!l) return; const m = new Set(l.marks);
+    put({ listOn: k, list: st.list.map((x) => Object.assign({}, x, { day: m.has(keyOf(x)) })), turns: l.turns || st.turns });
+  };
+
+  // ---- the looks, one section per set ----
+  function el(tag, attrs, kids) { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (k === "text") e.textContent = v; else if (k.startsWith("on")) e[k] = v; else e.setAttribute(k, v); } (kids || []).forEach((c) => c && e.append(c)); return e; }
+  function draw() {
+    const sel = (id, v) => { const s = $(id); s.value = String(v); if (s.value !== String(v)) s.selectedIndex = 0; };
+    sel("turns", st.turns || 0); sel("every", st.moveEvery || 0); sel("speed", st.moveMs || 4000); sel("size", st.size || "normal");
+    $("lists").replaceChildren(el("option", { value: "-1", text: st.lists.length ? "None (mark looks below)" : "None saved" }), ...st.lists.map((l, k) => el("option", { value: String(k), text: l.name + " (" + l.marks.length + ")" })));
+    $("lists").value = String(st.listOn >= 0 && st.lists[st.listOn] ? st.listOn : -1);
+    const box = $("looks"); box.replaceChildren();
+    if (!st.list.length) { box.append(el("div", { class: "empty", text: "No looks yet. Add pictures, split a sheet, or import a looks file." })); return; }
+    const sets = [...new Set(st.list.map((x) => x.set || ""))];
+    for (const s of sets) {
+      box.append(el("div", { class: "set", text: s || "My looks" }));
+      const grid = el("div", { class: "grid" });
+      st.list.forEach((x, i) => { if ((x.set || "") !== s) return; grid.append(card(x, i)); });
+      box.append(grid);
+    }
+  }
+  function card(x, i) {
+    const pic = el("div", { class: "pic", title: "Wear this look" }); try { pic.innerHTML = A.ownSvg(x, "happy"); } catch (e) {}
+    pic.onclick = () => put({ pick: i });
+    pic.ondblclick = () => { pic.classList.remove("rk-special"); void pic.offsetWidth; pic.style.setProperty("--rk-mvs", (st.moveMs || 4000) / 1000 + "s"); pic.classList.add("rk-special"); setTimeout(() => pic.classList.remove("rk-special"), st.moveMs || 4000); };
+    const name = el("input", { type: "text", value: x.name || "", maxlength: "40", "aria-label": "Look name" });
+    name.onchange = () => { const list = st.list.slice(); list[i] = Object.assign({}, x, { name: name.value.trim().slice(0, 40) || "My look" }); put({ list }); };
+    const mark = el("input", { type: "checkbox" }); mark.checked = !!x.day;
+    mark.onchange = () => { const list = st.list.slice(); list[i] = Object.assign({}, x, { day: mark.checked }); put({ list, listOn: -1 }); };
+    const row1 = el("div", { class: "row" }, [el("label", { class: "chk", title: "Takes turns with the other marked looks" }, [mark, document.createTextNode("Switch")])]);
+    if (x.poses && x.poses.length) {
+      const pose = el("select", { "aria-label": "Poses" }, [el("option", { value: "0", text: "Poses: all 4" })].concat([1, 2, 3, 4].map((n) => el("option", { value: String(n), text: "Pose " + n + " only" }))));
+      pose.value = String(x.stay || 0);
+      pose.onchange = () => { const list = st.list.slice(), y = Object.assign({}, x); if (Number(pose.value)) y.stay = Number(pose.value); else delete y.stay; list[i] = y; put({ list }); };
+      row1.append(pose);
+    }
+    const del = el("button", { type: "button", text: "Delete", title: "Remove this look" });
+    del.onclick = () => { if (del.dataset.sure) { const list = st.list.filter((_, k) => k !== i); put({ list, pick: Math.min(st.pick, list.length - 1) }); } else { del.dataset.sure = "1"; del.textContent = "Sure?"; setTimeout(() => { del.dataset.sure = ""; del.textContent = "Delete"; }, 3000); } };
+    const wear = el("button", { type: "button", text: i === st.pick ? "Wearing" : "Wear" }); wear.disabled = i === st.pick; wear.onclick = () => put({ pick: i });
+    return el("div", { class: "look" + (i === st.pick ? " on" : "") }, [pic, name, row1, el("div", { class: "row" }, [wear, del])]);
+  }
+
+  window.pet.get().then((s) => { st = s; draw(); });
+  window.pet.onState((s) => { const typing = document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.type === "text"; st = s; if (!typing) draw(); });
+})();

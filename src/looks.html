@@ -1,0 +1,78 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src data: blob:">
+<title>Screen-pet looks</title>
+<style>
+  :root { --bg: #f6f7f9; --card: #fff; --fg: #1c1d21; --mut: #5d6270; --line: #dfe2e8; --acc: #2563eb; --accfg: #fff; --warn: #b45309; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #17181c; --card: #22242a; --fg: #eef0f4; --mut: #a3a8b3; --line: #353943; --acc: #3b82f6; --warn: #f59e0b; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Ubuntu, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); padding: 14px 18px 12px; }
+  h1 { margin: 0 0 10px; font-size: 18px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button, select, input[type=text] { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 11px; }
+  button { cursor: pointer; font-weight: 600; } button:hover { border-color: var(--acc); }
+  button.pri { background: var(--acc); color: var(--accfg); border-color: var(--acc); }
+  button:disabled { opacity: .5; cursor: default; }
+  .msg { color: var(--mut); font-size: 13px; }
+  .msg.err { color: #dc2626; }
+  main { padding: 14px 18px 40px; }
+  .set { margin: 18px 0 8px; font-weight: 700; color: var(--mut); text-transform: uppercase; font-size: 12px; letter-spacing: .04em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  .look { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .look.on { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc) inset; }
+  .pic { height: 150px; padding-top: 22px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .pic svg { width: 120px; height: 120px; overflow: visible; }
+  .look input[type=text] { width: 100%; padding: 4px 7px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  .row select { padding: 3px 6px; font-size: 13px; flex: 1; }
+  .row button { padding: 3px 8px; font-size: 12px; }
+  label.chk { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .empty { padding: 40px 10px; text-align: center; color: var(--mut); }
+  /* the split preview */
+  #split { display: none; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+  #split.on { display: block; }
+  #split textarea { width: 100%; min-height: 70px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+  #cuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin: 10px 0; }
+  #cuts label { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; background: var(--bg); border-radius: 8px; padding: 6px; cursor: pointer; text-align: center; }
+  #cuts img { width: 90px; height: 90px; object-fit: contain; }
+</style></head>
+<body>
+<header>
+  <h1>Screen-pet looks</h1>
+  <div class="bar">
+    <button type="button" class="pri" id="addPic">Add pictures</button>
+    <button type="button" id="addSheet">Split a sheet</button>
+    <button type="button" id="importFile">Import a looks file</button>
+    <span class="msg" id="msg" aria-live="polite"></span>
+  </div>
+  <div class="bar" style="margin-top:10px">
+    <label>Saved list <select id="lists"></select></label>
+    <label>Switch looks <select id="turns"><option value="0">Off</option><option value="1">Every minute</option><option value="5">Every 5 minutes</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option><option value="60">Every hour</option></select></label>
+    <label>Play moves <select id="every"><option value="0">On a switch or double-click</option><option value="-1">All the time</option><option value="1">Every minute</option><option value="5">Every 5 minutes</option><option value="15">Every 15 minutes</option></select></label>
+    <label>Move speed <select id="speed"><option value="900">Fast</option><option value="1500">Normal</option><option value="2500">Slow</option><option value="4000">Very slow</option></select></label>
+    <label>Size <select id="size"><option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option><option value="xl">Extra large</option></select></label>
+  </div>
+</header>
+<main>
+  <section id="split" aria-label="Split a sheet">
+    <div class="row" style="justify-content:space-between"><strong id="splitTitle">Split a sheet</strong><span class="msg" id="splitMsg" aria-live="polite"></span></div>
+    <div id="splitAsk">
+      <p class="msg">How is this sheet laid out?</p>
+      <div class="row">
+        <label class="chk"><input type="radio" name="kind" value="poses" checked> Each row is one look in 4 poses</label>
+        <label class="chk"><input type="radio" name="kind" value="plain"> Each figure is its own look</label>
+      </div>
+      <p class="msg" style="margin:8px 0 4px">Names, one per row, top to bottom (optional):</p>
+      <textarea id="names" placeholder="Look one&#10;Look two&#10;Look three"></textarea>
+      <div class="row" style="margin-top:8px"><button type="button" class="pri" id="cutGo">Cut the sheet</button><button type="button" id="cutCancel">Cancel</button></div>
+    </div>
+    <div id="cuts"></div>
+    <div class="row" id="cutBtns" hidden><button type="button" class="pri" id="cutAdd">Add the ticked looks</button><button type="button" id="cutCancel2">Cancel</button></div>
+  </section>
+  <div id="looks"></div>
+</main>
+<script src="ranky-art.js"></script>
+<script src="sheet.js"></script>
+<script src="looks.js"></script>
+</body></html>
