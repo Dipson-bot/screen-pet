@@ -1,5 +1,5 @@
 // Screen-pet: a pet that sits on your desktop and wears the looks you add.
-const { app, BrowserWindow, ipcMain, Menu, Tray, screen, dialog, nativeImage, Notification } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, Tray, screen, dialog, nativeImage, Notification, clipboard } = require("electron");
 const fs = require("fs");
 const path = require("path");
 
@@ -157,6 +157,8 @@ ipcMain.handle("fetch-looks", async (e, link) => {
 });
 ipcMain.handle("get", (e) => (isPet(e) ? petPub() : pub()));
 ipcMain.handle("look", (e, i) => state.list[Number(i)] || null);
+// a copied Google Drive link fills the link box (only a Drive file link, nothing else from the clipboard)
+ipcMain.handle("clip-link", () => { const t = String(clipboard.readText() || "").trim(); const m = t.match(/https:\/\/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?[^\s]*id=)[\w-]{20,}[^\s]*/); return m ? m[0].slice(0, 500) : ""; });
 ipcMain.on("menu", () => { if (petWin && !petWin.isDestroyed()) Menu.buildFromTemplate(menuTemplate()).popup({ window: petWin }); });
 ipcMain.on("drag", (e, kind, x, y) => {
   if (!petWin || petWin.isDestroyed()) return;

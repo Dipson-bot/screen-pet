@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld("pet", {
   set: (patch) => ipcRenderer.invoke("set", patch),
   openFile: (kind) => ipcRenderer.invoke("open-file", kind),
   fetchLooks: (link) => ipcRenderer.invoke("fetch-looks", link),
+  clipLink: () => ipcRenderer.invoke("clip-link"),
   timer: (min, label) => ipcRenderer.invoke("timer", min, label),
   reminders: (list) => ipcRenderer.invoke("reminders", list),
   tab: () => ipcRenderer.invoke("tab"),

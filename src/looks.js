@@ -233,6 +233,10 @@
     });
   }
 
-  window.pet.get().then((s) => { st = s; draw(); });
+  // a Drive link the person just copied (for example from a team message) is filled in for them
+  async function fromClip() { if ($("link").value.trim() || document.activeElement === $("link")) return; const l = await window.pet.clipLink(); if (l && l !== st.link && !$("link").value.trim()) { $("link").value = l; $("getLink").textContent = "Get looks"; $("linkMsg").textContent = "Filled in from the link you copied. Press Get looks."; } }
+  window.addEventListener("focus", fromClip);
+
+  window.pet.get().then((s) => { st = s; draw(); fromClip(); });
   window.pet.onState((s) => { const typing = document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.type === "text"; st = s; if (!typing) draw(); });
 })();
