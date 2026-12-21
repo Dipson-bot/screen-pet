@@ -10,7 +10,26 @@ Download the installer for your computer from the latest release:
 - Mac with Apple silicon (M1 and newer): `Screen-pet-arm64.dmg`; Intel Mac: `Screen-pet-x64.dmg`
 - Linux: `Screen-pet-linux.AppImage` (any distribution), `.deb` (Ubuntu, Debian) or `.rpm` (Fedora)
 
-The installers are not signed. On Windows choose **More info › Run anyway**. On a Mac, right-click the app and choose **Open** the first time (or System Settings › Privacy & Security › Open Anyway).
+### Install on Windows
+
+1. Download `Screen-pet-Setup.exe` and open it.
+2. Windows may say **Windows protected your PC**. The app is safe, it just isn't signed with a paid certificate yet. Click **More info**:
+
+   ![Windows protected your PC: click More info](docs/install-1-more-info.png)
+
+3. Then click **Run anyway**:
+
+   ![Click Run anyway](docs/install-2-run-anyway.png)
+
+4. Screen-pet installs by itself and opens. The pet appears at the bottom right of your screen, and the **Manage looks** window shows a short guide.
+
+### Install on a Mac
+
+Open the `.dmg` and drag Screen-pet to Applications. The first time, right-click the app and choose **Open**, then **Open** again (or System Settings › Privacy & Security › **Open Anyway**).
+
+### Install on Linux
+
+The `.AppImage` runs on any distribution: make it executable (right-click › Properties › Allow executing, or `chmod +x Screen-pet-linux.AppImage`) and open it. Or install the `.deb` (Ubuntu, Debian) or `.rpm` (Fedora).
 
 ## Add looks
 
