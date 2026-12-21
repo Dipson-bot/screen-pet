@@ -21,7 +21,7 @@ Download the installer for your computer from the latest release:
 
    ![Click Run anyway](docs/install-2-run-anyway.png)
 
-4. Screen-pet installs by itself and starts. To open it any time: click the **up arrow** in the taskbar (the hidden icons), click the **paw** icon, then **Manage looks...**:
+4. Screen-pet installs by itself and starts. To open it any time: click the small **arrow** in the taskbar next to the clock (it shows the hidden icons), click the **paw** icon, then **Manage looks...**:
 
    ![Taskbar up arrow, then the paw icon, then Manage looks](docs/install-3-open-manage-looks.png)
 
