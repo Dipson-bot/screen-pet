@@ -31,6 +31,17 @@ Download the installer for your computer from the latest release:
 
 6. Your looks appear in the window and the pet shows at the bottom right of your screen. Drag it anywhere; right-click it for the same menu.
 
+#### Windows says "Smart App Control blocked an app that may be unsafe" (only an Okay button)
+
+Smart App Control is a Windows 11 setting that blocks every app without a paid signature, and it cannot make an exception for one app. The only way to install Screen-pet is to turn it off. That is your choice: the computer keeps its antivirus (Microsoft Defender, or Bitdefender, Kaspersky and the like), which still scans everything; you only lose the extra block on unsigned apps.
+
+1. Press the Start button, type **Smart App Control** and open **Smart App Control settings** (or Start › Settings › Privacy & security › Windows Security › App & browser control › Smart App Control settings).
+2. Choose **Off**, and click **Yes** if Windows asks.
+3. Open `Screen-pet-Setup.exe` again. If it says **Windows protected your PC**, click **More info › Run anyway** (steps 2 and 3 above).
+4. Keep an antivirus on: Windows Security › Virus & threat protection should say no action needed, or show your Bitdefender / Kaspersky.
+
+Turning it back on later: up-to-date Windows 11 (24H2 / 25H2) lets you switch it back on from the same page. On older versions it could only come back after resetting Windows, so update Windows first if you want to keep that option.
+
 ### Install on a Mac
 
 Open the `.dmg` and drag Screen-pet to Applications. The first time, right-click the app and choose **Open**, then **Open** again (or System Settings › Privacy & Security › **Open Anyway**).
