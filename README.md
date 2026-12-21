@@ -21,7 +21,15 @@ Download the installer for your computer from the latest release:
 
    ![Click Run anyway](docs/install-2-run-anyway.png)
 
-4. Screen-pet installs by itself and opens. The pet appears at the bottom right of your screen, and the **Manage looks** window shows a short guide.
+4. Screen-pet installs by itself and starts. To open it any time: click the **up arrow** in the taskbar (the hidden icons), click the **paw** icon, then **Manage looks...**:
+
+   ![Taskbar up arrow, then the paw icon, then Manage looks](docs/install-3-open-manage-looks.png)
+
+5. The Screen-pet window opens. Paste the looks link you were given into the link box and click **Get looks** (if you copied the link before opening Screen-pet, it is already filled in):
+
+   ![Paste the looks link and click Get looks](docs/install-4-get-looks.png)
+
+6. Your looks appear in the window and the pet shows at the bottom right of your screen. Drag it anywhere; right-click it for the same menu.
 
 ### Install on a Mac
 
