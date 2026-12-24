@@ -30,7 +30,7 @@ Check "the old file is still there" ((Get-Content "$data\screen-pet.json" -Raw) 
 "    {0:n0} MB of memory" -f ($p.WorkingSet64 / 1MB)
 # on the real screen, with the real pointer
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-Add-Type -Name U -Namespace T -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,int x,int y,uint d,System.IntPtr e);'
+Add-Type -Name U -Namespace T -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern System.IntPtr FindWindow(string c,string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr h); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,int x,int y,uint d,System.IntPtr e);'
 [void][T.U]::SetProcessDPIAware()
 New-Item -ItemType Directory -Force shots | Out-Null
 $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $w = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
@@ -47,7 +47,7 @@ Check "it stands where it was dropped: $foot" ($foot[0] -eq $x - 300 -and $foot[
 Mouse ($x - 300) ($y - 390) 8; Mouse ($x - 300) ($y - 390) 16; Start-Sleep 1; [void](Photo "desktop-menu")
 [Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
 Start-Process "$dir\Screen-pet.exe"; Start-Sleep 6; [void](Photo "desktop-manage")
-Check "opening it again shows the Manage window" (@(Get-Process | Where-Object MainWindowTitle -eq "Screen-pet looks").Count -eq 1)
+Check "opening it again shows the Manage window" ([T.U]::IsWindowVisible([T.U]::FindWindow([NullString]::Value, "Screen-pet looks")))
 Setup $New; Start-Sleep 3
 Check "installing it again" ((@(Get-Process Screen-pet).Count -eq 1) -and (Get-ItemProperty $run)."Screen-pet")
 Start-Process "$dir\Uninstall.exe" "/S" -Wait; Start-Sleep 4
