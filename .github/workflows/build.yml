@@ -34,6 +34,7 @@ jobs:
       - run: cargo build --release --locked
       - run: cargo test --release --locked
       - name: Use it
+        timeout-minutes: 6
         run: node test/app.js target/release/screen-pet.exe shots
       - name: Installer
         env: { MSYS_NO_PATHCONV: "1" }
@@ -64,6 +65,7 @@ jobs:
       - run: cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
       - run: cargo test --release --locked --target aarch64-apple-darwin
       - name: Use it
+        timeout-minutes: 6
         run: node test/app.js target/aarch64-apple-darwin/release/screen-pet shots
       - run: bash package.sh ${{ needs.version.outputs.v }}
       - name: The app of the .dmg starts
@@ -85,6 +87,7 @@ jobs:
       - run: cargo build --release --locked
       - run: xvfb-run -a cargo test --release --locked
       - name: Use it
+        timeout-minutes: 6
         run: xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash -c 'xsetroot -solid "#4a7a9c"; picom --backend xrender & sleep 1; node test/app.js target/release/screen-pet shots'
       - run: bash package.sh ${{ needs.version.outputs.v }}
       - name: The packages

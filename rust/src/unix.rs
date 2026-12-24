@@ -17,7 +17,11 @@ pub fn alone() -> bool {
     if let Ok(mut s) = UnixStream::connect(&at) { let _ = s.write_all(b"open\n"); return false; }
     let _ = fs::remove_file(&at); // of one that was stopped the hard way
     let Ok(l) = UnixListener::bind(&at) else { return true };
-    std::thread::spawn(move || for s in l.incoming().flatten() { for t in BufReader::new(s).lines().map_while(Result::ok) { post(move || told(&t)); } });
+    std::thread::spawn(move || for s in l.incoming().flatten() {
+        let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(2))); // one that says nothing never holds up the next
+        let mut t = String::new();
+        if BufReader::new(s).read_line(&mut t).is_ok() { let t = t.trim_end().to_string(); post(move || told(&t)); }
+    });
     true
 }
 fn told(t: &str) {

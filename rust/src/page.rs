@@ -66,7 +66,6 @@ pub fn close() { if let Some(o) = OPEN.take() { drop(o.view); drop(o.frame); } *
 pub fn changed() { OPEN.with_borrow(|o| if let Some(o) = o { let _ = o.view.evaluate_script("window.petHost&&petHost.state()"); }); }
 
 /// Tests: runs this in the page; what it gives is in page.json.
-#[cfg(unix)]
 pub fn test(js: &str) {
     let to = std::env::var_os("SCREEN_PET_SHOTS").map(|d| std::path::PathBuf::from(d).join("page.json"));
     let Some(to) = to else { return };

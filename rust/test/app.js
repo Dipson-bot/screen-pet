@@ -6,7 +6,6 @@ const [exe, shots] = [path.resolve(process.argv[2]), path.resolve(process.argv[3
 const data = fs.mkdtempSync(path.join(os.tmpdir(), "screen-pet-try-")), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(shots, { recursive: true });
 const win = process.platform === "win32", mac = process.platform === "darwin";
-const PORT = 9400 + (process.pid % 500);
 
 // a picture of one colour, as PNG
 function png(r, g, b, n = 64) {
@@ -29,7 +28,7 @@ if (win) {
 }
 const shell = async (c) => { const k = "#" + ++n + "#"; ps.stdin.write(c + "; Write-Output '" + k + "'\n"); for (let i = 0; i < 400; i++) { if (out.includes(k)) { const r = out.slice(0, out.indexOf(k)).trim(); out = out.slice(out.indexOf(k) + k.length); return r; } await wait(25); } throw new Error("PowerShell didn't answer"); };
 // the Mac and Linux: the program's own test line; on Linux the real pointer
-const line = (s) => new Promise((r) => { const c = net.connect(path.join(data, "open"), () => c.end(s + "\n")); c.on("close", r); c.on("error", r); });
+const line = (s) => new Promise((r) => { const c = net.connect(path.join(data, "open"), () => c.end(s + "\n")); c.on("close", r); c.on("error", r); setTimeout(r, 1500).unref(); });
 const tool = (c, ...a) => { try { return execFileSync(c, a.map(String), { timeout: 15000 }).toString(); } catch (e) { console.log("  " + c + ": " + String(e.stderr || e.message).slice(0, 300)); return ""; } };
 const photo = (name) => mac ? tool("screencapture", "-x", path.join(shots, name + ".png")) : win ? "" : tool("import", "-window", "root", path.join(shots, name + ".png"));
 const send = async (m, w, x = 0, y = 0, t = "Screen-pet") => {
@@ -43,24 +42,15 @@ const pick = (id) => send(PICK, id);
 const pet = () => { for (let i = 0; i < 20; i++) try { return JSON.parse(fs.readFileSync(path.join(shots, "pet.json"), "utf8")); } catch (e) {} };
 const until = async (what, f, ms = 8000) => { const t = Date.now(); for (;;) { let r; try { r = await f(); } catch (e) {} if (r) return r; if (Date.now() - t > ms) throw new Error("not in time: " + what + " " + JSON.stringify(pet())); await wait(30); } };
 const kept = () => JSON.parse(fs.readFileSync(path.join(data, "pet.json"), "utf8"));
-const start = (args = []) => { const c = spawn(exe, args, { env: Object.assign({}, process.env, { SCREEN_PET_DATA: data, SCREEN_PET_SHOTS: shots, SCREEN_PET_PICK: path.join(data, "pick.txt"), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + PORT }), stdio: "inherit" }); c.gone = new Promise((r) => c.on("exit", r)); return c; };
+const start = (args = []) => { const c = spawn(exe, args, { env: Object.assign({}, process.env, { SCREEN_PET_DATA: data, SCREEN_PET_SHOTS: shots, SCREEN_PET_PICK: path.join(data, "pick.txt") }), stdio: "inherit" }); c.gone = new Promise((r) => c.on("exit", r)); return c; };
 
 // the Manage page
-let ws, id = 0; const asks = {};
-const json = () => new Promise((r) => http.get({ port: PORT, path: "/json" }, (s) => { let b = ""; s.on("data", (d) => (b += d)); s.on("end", () => r(JSON.parse(b))); }).on("error", () => r([])));
-const cdp = (method, params = {}) => new Promise((r, no) => { asks[++id] = r; setTimeout(() => no(new Error("the page doesn't answer: " + JSON.stringify(params).slice(0, 120))), 15000).unref(); ws.send(JSON.stringify({ id, method, params })); });
+let id = 0;
 const answer = path.join(shots, "page.json");
-const ask = async (e) => { fs.rmSync(answer, { force: true }); await line("js " + e); for (let i = 0; i < 100; i++) { try { return JSON.parse(fs.readFileSync(answer, "utf8")); } catch (x) {} await wait(30); } return undefined; };
-async function page() {
-  if (!win) return until("the Manage window", async () => (await ask("typeof pet+document.readyState")) === "objectcomplete", 60000);
-  const t = await until("the Manage window", async () => (await json()).find((x) => /looks\.html/.test(x.url)), 60000);
-  ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
-  ws.onmessage = (m) => { m = JSON.parse(m.data); if (asks[m.id]) asks[m.id](m); };
-  await cdp("Runtime.enable");
-}
-const closed = () => until("the closed window", async () => win ? (await json()).length === 0 : (await ask("1")) === "closed");
+const ask = async (e) => { fs.rmSync(answer, { force: true }); if (win) { fs.writeFileSync(path.join(shots, "js.txt"), e); await send(0x8005, 0); } else await line("js " + e); for (let i = 0; i < 100; i++) { try { return JSON.parse(fs.readFileSync(answer, "utf8")); } catch (x) {} await wait(30); } return undefined; };
+const page = () => until("the Manage window", async () => (await ask("typeof pet+document.readyState")) === "objectcomplete", 60000);
+const closed = () => until("the closed window", async () => (await ask("1")) === "closed");
 const js = async (e) => {
-  if (win) { const r = (await cdp("Runtime.evaluate", { expression: e, awaitPromise: true, returnByValue: true })).result; if (r.exceptionDetails) throw new Error(e.slice(0, 80) + ": " + JSON.stringify(r.exceptionDetails.exception || r.exceptionDetails).slice(0, 300)); return r.result.value; }
   const k = ++id; await ask(`(window.__r=window.__r||{},(async()=>(${e}))().then(v=>__r[${k}]={v},x=>__r[${k}]={x:String(x)}),1)`);
   const r = await until("an answer of the page: " + e.slice(0, 80), async () => { const s = await ask(`JSON.stringify(__r[${k}]||0)`); return JSON.parse(s); }, 20000); if (r.x) throw new Error(e.slice(0, 80) + ": " + r.x); return r.v;
 };
@@ -111,13 +101,13 @@ const ok = (t) => console.log("ok  " + t);
   await js("pet.timer(0.03,'Tea is <ready> & hot').then(()=>1)"); s = await until("the end of the timer", () => { const p = pet(); return p.says && p; }, 6000); assert.equal(s.says, "Tea is <ready> & hot"); await wait(300); fs.copyFileSync(path.join(shots, "pet.png"), path.join(shots, "bubble.png")); s = pet();
   const b = [s.spots[0][0] + 9, s.spots[0][1] + 9]; await send(DOWN, 1, ...b); await send(UP, 0, ...b); await until("no bubble", () => !pet().says); ok("the timer's end is said in a bubble, a click closes it");
   assert.equal(await js("pet.reminders([{text:'Stretch',repeat:'once',at:Date.now()-5,h:1,m:1}]).then(s=>s.reminders[0].text)"), "Stretch"); await until("the reminder", () => pet().says === "Stretch", 17000); ok("a reminder comes");
-  if (win) { const shot = await cdp("Page.captureScreenshot"); fs.writeFileSync(path.join(shots, "manage.png"), Buffer.from(shot.result.data, "base64")); } else photo("manage");
+  photo("manage");
   await send(CLOSE, 0, 0, 0, "Screen-pet looks"); await closed(); assert.equal(app.exitCode, null); ok("closing the window ends its web view, the pet stays");
   await pick(1); await page(); await until("reminders", () => js("pet.tab().then(t=>t==='remind')")); ok("it opens a second time, on Timer & reminders"); await send(CLOSE, 0, 0, 0, "Screen-pet looks"); await closed();
   await pick(4); await wait(300);
-  const two = start(); assert.equal(await Promise.race([two.gone, wait(5000).then(() => "still there")]), 0); await until("opened by the second start", async () => win ? (await json()).length > 0 : (await ask("1")) === 1, 20000); ok("a second start opens the first one's window and ends");
+  const two = start(); assert.equal(await Promise.race([two.gone, wait(5000).then(() => "still there")]), 0); await until("opened by the second start", async () => (await ask("1")) === 1, 20000); ok("a second start opens the first one's window and ends");
   await pick(5); assert.equal(await Promise.race([app.gone, wait(6000).then(() => "still there")]), 0); ok("Quit");
-  app = start(); await until("it again", () => pet().looks === 100); assert.equal(kept().pick, 5); await pick(5); await app.gone; ok("everything is there after a restart");
-})().then(() => 0, async (e) => { if (win) console.error("web views:", JSON.stringify(await json()), "\n" + tool("tasklist", "/fi", "imagename eq msedgewebview2.exe")); else photo("failed"); console.error(e, "exit code", app && app.exitCode); return 1; }).then(async (code) => {
+  fs.rmSync(path.join(shots, "pet.json"), { force: true }); app = start(); await until("it again", () => pet().looks === 100); assert.equal(kept().pick, 5); await wait(1000); await pick(5); assert.equal(await Promise.race([app.gone, wait(6000).then(() => "still there")]), 0); ok("everything is there after a restart");
+})().then(() => 0, async (e) => { photo("failed"); console.error(e, "exit code", app && app.exitCode); return 1; }).then(async (code) => {
   if (app && app.exitCode === null) app.kill(); if (win) ps.stdin.end(); await wait(1200); try { fs.rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch (e) {} process.exit(code);
 });

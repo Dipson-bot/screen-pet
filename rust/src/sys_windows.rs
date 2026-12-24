@@ -1,5 +1,5 @@
 //! Windows' side: the see-through window, menus, words, the icon by the clock, files, start with Windows.
-use crate::{data::Local, pet::{self, Ev, Rect}, testing};
+use crate::{data::Local, page, pet::{self, Ev, Rect}, testing};
 use resvg::tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
 use std::{cell::{Cell, RefCell}, collections::HashMap, ffi::c_void, hash::{DefaultHasher, Hash, Hasher}, mem::{size_of, zeroed}, path::{Path, PathBuf}, ptr::{null, null_mut}, rc::Rc, sync::atomic::{AtomicIsize, Ordering}};
 use windows_sys::Win32::{
@@ -13,6 +13,8 @@ const WM_TRAY: u32 = WM_APP + 2;
 const WM_OPEN: u32 = WM_APP + 3;
 /// tests: a line of the menu
 const WM_PICK: u32 = WM_APP + 4;
+/// tests: what js.txt says, for the Manage page
+const WM_JS: u32 = WM_APP + 5;
 pub const NO_VIEW: &str = "Screen-pet needs Microsoft Edge WebView2, which is part of Windows 11 and up-to-date Windows 10. It can be downloaded from Microsoft: search for \"WebView2 Runtime\".";
 
 pub fn wide(s: &str) -> Vec<u16> { s.encode_utf16().chain([0]).collect() }
@@ -74,6 +76,7 @@ unsafe extern "system" fn on(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT
         WM_SETTINGCHANGE if w == 0 || w == SPI_SETWORKAREA as usize => post(|| pet::on(Ev::Changed)),
         WM_OPEN => pet::on(Ev::Open),
         WM_PICK if testing() => pet::picked(w),
+        WM_JS if testing() => if let Some(d) = std::env::var_os("SCREEN_PET_SHOTS") { page::test(&std::fs::read_to_string(Path::new(&d).join("js.txt")).unwrap_or_default()); },
         WM_TRAY => match l as u32 { WM_LBUTTONUP => pet::on(Ev::Open), WM_RBUTTONUP => pet::on(Ev::Menu), _ => {} },
         WM_DESTROY => PostQuitMessage(0),
         m if m != 0 && m == TASKBAR.get() => tray_icon(NIM_ADD, None), // Explorer started again
