@@ -7,7 +7,7 @@ A pet that sits on your desktop and wears the looks you add. Windows, macOS and 
 Download the installer for your computer from the latest release:
 
 - Windows: `Screen-pet-Setup.exe`
-- Mac with Apple silicon (M1 and newer): `Screen-pet-arm64.dmg`; Intel Mac: `Screen-pet-x64.dmg` (not in the latest release yet? take them from [version 0.1.2](https://github.com/Dipson-bot/screen-pet/releases/tag/v0.1.2))
+- Mac with Apple silicon (M1 and newer): `Screen-pet-arm64.dmg`; Intel Mac: `Screen-pet-x64.dmg`
 - Linux: `Screen-pet-linux.deb` (Ubuntu 22.04 / Debian 12 and newer), `Screen-pet-linux.rpm` (Fedora) or `Screen-pet-linux.tar.gz` (the program itself, for other distributions)
 
 Had an older version? Install the new one over it: your looks and settings come along.
