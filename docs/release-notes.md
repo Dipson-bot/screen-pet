@@ -1,3 +1,5 @@
+> **Mac:** the new files are still being tried and will be added here. Until then use [version 0.1.2](https://github.com/Dipson-bot/screen-pet/releases/tag/v0.1.2).
+
 Screen-pet is now a small program written in Rust, for Windows, Mac and Linux. The browser that was inside is gone.
 
 - **Much lighter.** On Windows: about 15 MB of memory instead of about 150 MB, and next to no processor time while the pet stands still. About 75 MB on a Mac and 110 MB on Linux. The installer is about 1 MB instead of 82 MB.

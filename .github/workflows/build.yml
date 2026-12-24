@@ -1,5 +1,6 @@
 # Builds Screen-pet for Windows, macOS and Linux and uses it there like a person would.
-# Pushing a tag vX.Y.Z also makes that GitHub release, once every system is right. The version is in rust/Cargo.toml.
+# Pushing a tag vX.Y.Z also makes that GitHub release once Windows and Linux are right; the Mac's files are added when the
+# Mac is right too (GitHub's Macs often have a long queue). The version is in rust/Cargo.toml.
 # Can also be started by hand (Actions > Build > Run workflow): the installers are then kept as the run's Artifacts.
 # The installers are unsigned.
 name: Build
@@ -102,14 +103,27 @@ jobs:
         with: { name: shots-linux, path: rust/shots }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [version, windows, mac, linux]
+    needs: [version, windows, linux]
     runs-on: ubuntu-latest
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { pattern: files-*, path: rust/files, merge-multiple: true }
+        with: { pattern: "files-{windows,linux}", path: rust/files, merge-multiple: true }
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          ls -l files
+          ls -l files; [ "$(ls files | wc -l)" = 4 ]
           gh release create "$GITHUB_REF_NAME" files/* --title "Screen-pet ${GITHUB_REF_NAME#v}" --notes-file ../docs/release-notes.md
+  release-mac:
+    needs: [release, mac]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: files-mac, path: rust/files }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release upload "$GITHUB_REF_NAME" files/*.dmg --clobber
+          sed -i '/^> \*\*Mac:/,+1d' ../docs/release-notes.md
+          gh release edit "$GITHUB_REF_NAME" --notes-file ../docs/release-notes.md

@@ -8,7 +8,7 @@ function Check($what, $ok) { if (-not $ok) { throw "not right: $what" }; "ok  $w
 function Setup($file) { $p = Start-Process $file "/S" -PassThru; if (-not $p.WaitForExit(120000)) { throw "$file didn't end" }; if ($p.ExitCode) { throw "$file ended with $($p.ExitCode)" } }
 $dir = "$env:LOCALAPPDATA\Programs\screen-pet"; $data = "$env:APPDATA\Screen-pet"; $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $un = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall"
-Setup $Old
+try { Setup $Old } catch { "    the old installer: $_; once more"; Setup $Old }
 Check "0.1.2 is installed" (Test-Path "$dir\resources\app.asar")
 Get-Process Screen-pet -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
 New-Item -ItemType Directory -Force $data | Out-Null
