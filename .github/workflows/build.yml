@@ -1,57 +1,111 @@
-# Builds Screen-pet for Windows, macOS and Linux.
-# Pushing a tag vX.Y.Z builds all three and attaches the installers to that GitHub release.
+# Builds Screen-pet for Windows, macOS and Linux and uses it there like a person would.
+# Pushing a tag vX.Y.Z also makes that GitHub release, once every system is right. The version is in rust/Cargo.toml.
 # Can also be started by hand (Actions > Build > Run workflow): the installers are then kept as the run's Artifacts.
 # The installers are unsigned.
 name: Build
 on:
   workflow_dispatch:
   push:
-    tags:
-      - "v*"
+    branches: [main, rust]
+    tags: ["v*"]
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run: { shell: bash, working-directory: rust }
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            script: dist
-          - os: macos-latest
-            script: dist:mac
-          - os: ubuntu-latest
-            script: dist:linux
-    runs-on: ${{ matrix.os }}
-    env:
-      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+  version:
+    runs-on: ubuntu-latest
+    outputs: { v: "${{ steps.v.outputs.v }}" }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: Linux packaging tools (rpm for Fedora)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y rpm ruby ruby-dev build-essential && sudo gem install --no-document fpm && echo "USE_SYSTEM_FPM=true" >> "$GITHUB_ENV"
-      - run: npm install
-      - run: npm run ${{ matrix.script }} -- --publish never
-      - uses: actions/upload-artifact@v4
-        with:
-          name: screen-pet-${{ matrix.os }}
-          path: |
-            release/*.exe
-            release/*.dmg
-            release/*.AppImage
-            release/*.deb
-            release/*.rpm
-          if-no-files-found: error
-      - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - id: v
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Screen-pet ${GITHUB_REF_NAME#v}" --notes "A pet for your desktop that wears the looks you add." || true
-          for f in release/Screen-pet-*.exe release/Screen-pet-*.dmg release/Screen-pet-*.AppImage release/Screen-pet-*.deb release/Screen-pet-*.rpm; do
-            if [ -f "$f" ]; then gh release upload "$GITHUB_REF_NAME" "$f" --clobber; fi
-          done
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1); echo "v=$v" >> "$GITHUB_OUTPUT"
+          case "$GITHUB_REF" in refs/tags/*) [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "the tag is $GITHUB_REF_NAME, Cargo.toml says $v"; exit 1; } ;; esac
+  windows:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked
+      - run: cargo test --release --locked
+      - name: Use it
+        run: node test/app.js target/release/screen-pet.exe shots
+      - name: Installer
+        env: { MSYS_NO_PATHCONV: "1" }
+        run: |
+          mkdir -p dist && cp target/release/screen-pet.exe dist/Screen-pet.exe
+          nsis="C:/Program Files (x86)/NSIS/makensis.exe"
+          [ -f "$nsis" ] || choco install nsis -y --no-progress
+          "$nsis" -V2 -DVERSION=${{ needs.version.outputs.v }} '-DEXE=dist\Screen-pet.exe' '-DOUT=dist\Screen-pet-Setup.exe' installer.nsi
+      - name: Install it over version 0.1.2
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download v0.1.2 -R ${{ github.repository }} -p Screen-pet-Setup.exe -D old
+          ./test/upgrade.ps1 (Resolve-Path old/Screen-pet-Setup.exe) (Resolve-Path dist/Screen-pet-Setup.exe)
+      - uses: actions/upload-artifact@v4
+        with: { name: files-windows, path: rust/dist/Screen-pet-Setup.exe, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-windows, path: rust/shots }
+  mac:
+    needs: version
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env: { MACOSX_DEPLOYMENT_TARGET: "11.0" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - run: cargo test --release --locked --target aarch64-apple-darwin
+      - name: Use it
+        run: node test/app.js target/aarch64-apple-darwin/release/screen-pet shots
+      - run: bash package.sh ${{ needs.version.outputs.v }}
+      - name: The app of the .dmg starts
+        run: |
+          hdiutil attach dist/Screen-pet-arm64.dmg -nobrowse -mountpoint /tmp/pet && cp -R /tmp/pet/Screen-pet.app /tmp/ && hdiutil detach /tmp/pet
+          node test/app.js /tmp/Screen-pet.app/Contents/MacOS/Screen-pet shots-app
+      - uses: actions/upload-artifact@v4
+        with: { name: files-mac, path: rust/dist/*, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-mac, path: rust/shots }
+  linux:
+    needs: version
+    runs-on: ubuntu-22.04 # the oldest one: what is built here also runs on newer systems
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev libayatana-appindicator3-1 xvfb xdotool imagemagick picom x11-xserver-utils dbus-x11 fonts-ubuntu rpm ruby ruby-dev build-essential >/dev/null && sudo gem install --no-document fpm
+      - run: cargo build --release --locked
+      - run: xvfb-run -a cargo test --release --locked
+      - name: Use it
+        run: xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash -c 'xsetroot -solid "#4a7a9c"; picom --backend xrender & sleep 1; node test/app.js target/release/screen-pet shots'
+      - run: bash package.sh ${{ needs.version.outputs.v }}
+      - name: The packages
+        run: |
+          sudo apt-get install -y -qq ./dist/Screen-pet-linux.deb && screen-pet --shot shots/installed.png && [ -s shots/installed.png ]
+          rpm -qpR dist/Screen-pet-linux.rpm; rpm -qpl dist/Screen-pet-linux.rpm
+      - uses: actions/upload-artifact@v4
+        with: { name: files-linux, path: rust/dist/*, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-linux, path: rust/shots }
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, windows, mac, linux]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: files-*, path: rust/files, merge-multiple: true }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          ls -l files
+          gh release create "$GITHUB_REF_NAME" files/* --title "Screen-pet ${GITHUB_REF_NAME#v}" --notes-file ../docs/release-notes.md
