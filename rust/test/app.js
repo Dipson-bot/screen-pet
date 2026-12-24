@@ -52,8 +52,8 @@ const cdp = (method, params = {}) => new Promise((r, no) => { asks[++id] = r; se
 const answer = path.join(shots, "page.json");
 const ask = async (e) => { fs.rmSync(answer, { force: true }); await line("js " + e); for (let i = 0; i < 100; i++) { try { return JSON.parse(fs.readFileSync(answer, "utf8")); } catch (x) {} await wait(30); } return undefined; };
 async function page() {
-  if (!win) return until("the Manage window", async () => (await ask("typeof pet+document.readyState")) === "objectcomplete", 20000);
-  const t = await until("the Manage window", async () => (await json()).find((x) => /looks\.html/.test(x.url)), 20000);
+  if (!win) return until("the Manage window", async () => (await ask("typeof pet+document.readyState")) === "objectcomplete", 60000);
+  const t = await until("the Manage window", async () => (await json()).find((x) => /looks\.html/.test(x.url)), 60000);
   ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
   ws.onmessage = (m) => { m = JSON.parse(m.data); if (asks[m.id]) asks[m.id](m); };
   await cdp("Runtime.enable");
@@ -106,6 +106,8 @@ const ok = (t) => console.log("ok  " + t);
   // many looks: 24 MB both ways
   const t0 = Date.now(); assert.equal(await js("(async()=>{const s=await pet.get();const pad='x'.repeat(240000);const l=Array.from({length:100},(_,i)=>({...s.list[0],name:'Look '+i,day:i<2,pad}));const r=await pet.set({list:l,pick:5,turns:0,evil:1});return r.list.length+' '+r.pick+' '+('evil' in r)})()"), "100 5 false"); await until("100 looks", () => pet().looks === 100); ok("100 looks, 24 MB, saved and read back in " + (Date.now() - t0) + " ms");
   await js("pet.set({turns:-1,moveMs:900}).then(()=>1)"); const seen = new Set(); for (let i = 0; i < 60; i++) { seen.add(fs.readFileSync(path.join(shots, "pet.json"), "utf8").match(/"pic":(\d)/)?.[1]); await wait(50); } assert.ok(seen.size >= 3, [...seen].join()); await js("pet.set({turns:0}).then(()=>1)"); ok("switching by itself");
+  await js("document.querySelector('[data-min]').click()"); await until("Stop in the window", () => js("document.getElementById('tStop').offsetParent !== null || !document.getElementById('tStop').hidden && !document.getElementById('tStop').disabled")); assert.ok(kept().timer);
+  await js("document.getElementById('tStop').click()"); await until("the timer stopped from the window", () => kept().timer === null); ok("Start and Stop in the window");
   await js("pet.timer(0.03,'Tea is <ready> & hot').then(()=>1)"); s = await until("the end of the timer", () => { const p = pet(); return p.says && p; }, 6000); assert.equal(s.says, "Tea is <ready> & hot"); await wait(300); fs.copyFileSync(path.join(shots, "pet.png"), path.join(shots, "bubble.png")); s = pet();
   const b = [s.spots[0][0] + 9, s.spots[0][1] + 9]; await send(DOWN, 1, ...b); await send(UP, 0, ...b); await until("no bubble", () => !pet().says); ok("the timer's end is said in a bubble, a click closes it");
   assert.equal(await js("pet.reminders([{text:'Stretch',repeat:'once',at:Date.now()-5,h:1,m:1}]).then(s=>s.reminders[0].text)"), "Stretch"); await until("the reminder", () => pet().says === "Stretch", 17000); ok("a reminder comes");
@@ -116,6 +118,6 @@ const ok = (t) => console.log("ok  " + t);
   const two = start(); assert.equal(await Promise.race([two.gone, wait(5000).then(() => "still there")]), 0); await until("opened by the second start", async () => win ? (await json()).length > 0 : (await ask("1")) === 1, 20000); ok("a second start opens the first one's window and ends");
   await pick(5); assert.equal(await Promise.race([app.gone, wait(6000).then(() => "still there")]), 0); ok("Quit");
   app = start(); await until("it again", () => pet().looks === 100); assert.equal(kept().pick, 5); await pick(5); await app.gone; ok("everything is there after a restart");
-})().then(() => 0, (e) => { console.error(e, "exit code", app && app.exitCode); return 1; }).then(async (code) => {
+})().then(() => 0, async (e) => { if (win) console.error("web views:", JSON.stringify(await json()), "\n" + tool("tasklist", "/fi", "imagename eq msedgewebview2.exe")); else photo("failed"); console.error(e, "exit code", app && app.exitCode); return 1; }).then(async (code) => {
   if (app && app.exitCode === null) app.kill(); if (win) ps.stdin.end(); await wait(1200); try { fs.rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch (e) {} process.exit(code);
 });

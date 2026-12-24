@@ -52,7 +52,7 @@ pub fn open(tab: &'static str) {
         // a file window can't open in the middle of a message from the page: a moment later
         .with_ipc_handler(|r: Request<String>| { let m = r.into_body(); sys::post(move || asked(m)); })
         // only its own page, never a site
-        .with_navigation_handler(|u| u.starts_with("pet://") || u.starts_with("http://pet.") || u.starts_with("https://pet.") || u == "about:blank")
+        .with_navigation_handler(|u| ["pet://localhost/", "http://pet.localhost/", "https://pet.localhost/"].iter().any(|s| u.starts_with(s)) || u == "about:blank")
         .with_url("pet://localhost/looks.html");
     let made = frame.fill(b);
     BUSY.set(false);
@@ -80,15 +80,17 @@ fn answer(id: u64, b: Vec<u8>) {
     });
 }
 fn asked(m: String) {
-    let Ok(v) = serde_json::from_str::<Value>(&m) else { return };
+    let Some(v) = data::parse(m.as_bytes()) else { return };
     drop(m);
     let id = v["id"].as_u64().unwrap_or(0);
     let (a, b) = (&v["a"][0], &v["a"][1]);
+    // the page's wait ends with an error when there is no answer
+    let all = || pet::page_data().unwrap_or_else(|e| { sys::boxed(&e); Vec::new() });
     let v = match v["op"].as_str().unwrap_or("") {
-        "get" => pet::page_data(),
-        "set" => { if let Err(e) = pet::patch(a) { sys::boxed(&format!("The looks couldn't be saved: {e}")); } pet::page_data() }
-        "timer" => { pet::timer(a.as_f64().or_else(|| a.as_str()?.parse().ok()).unwrap_or(0.0), b.as_str().unwrap_or("")); pet::page_data() }
-        "reminders" => { pet::set_reminders(a); pet::page_data() }
+        "get" => all(),
+        "set" => { if let Err(e) = pet::patch(a) { sys::boxed(&format!("The looks couldn't be saved: {e}")); } all() }
+        "timer" => { pet::timer(a.as_f64().or_else(|| a.as_str()?.parse().ok()).unwrap_or(0.0), b.as_str().unwrap_or("")); all() }
+        "reminders" => { pet::set_reminders(a); all() }
         "tab" => json!(TAB.get()).to_string().into(),
         "clipLink" => json!(data::drive_link(&sys::clip_text())).to_string().into(),
         "openFile" => {

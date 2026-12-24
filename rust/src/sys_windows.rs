@@ -249,7 +249,8 @@ impl Frame {
         CLOSED.set(Some(closed));
         unsafe {
             let (class, inst) = (wide("ScreenPetLooks"), GetModuleHandleW(null()));
-            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(frame_on), hInstance: inst, lpszClassName: class.as_ptr(), hCursor: LoadCursorW(null_mut(), IDC_ARROW), hIcon: icon(GetSystemMetrics(SM_CXICON)), hbrBackground: CreateSolidBrush(if dark() { 0x1c1817 } else { 0xf9f7f6 }), ..zeroed() });
+            static ONCE: std::sync::Once = std::sync::Once::new();
+            ONCE.call_once(|| { RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(frame_on), hInstance: inst, lpszClassName: class.as_ptr(), hCursor: LoadCursorW(null_mut(), IDC_ARROW), hIcon: icon(GetSystemMetrics(SM_CXICON)), hbrBackground: CreateSolidBrush(if dark() { 0x1c1817 } else { 0xf9f7f6 }), ..zeroed() }); });
             // in the middle of the screen the pointer is on
             let mut at = POINT { x: 0, y: 0 };
             GetCursorPos(&mut at);

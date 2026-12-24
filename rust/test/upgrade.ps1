@@ -26,6 +26,26 @@ Check "it runs" (@($p).Count -eq 1)
 Check "the look came along" ((Get-Content "$data\looks.jsonl" -Raw) -match '"Mine"')
 Check "the old file is still there" ((Get-Content "$data\screen-pet.json" -Raw) -eq $json)
 "    {0:n0} MB of memory" -f ($p.WorkingSet64 / 1MB)
+# on the real screen, with the real pointer
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -Name U -Namespace T -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,int x,int y,uint d,System.IntPtr e);'
+[void][T.U]::SetProcessDPIAware()
+New-Item -ItemType Directory -Force shots | Out-Null
+$b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $w = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+function Photo($name) { $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $g.Dispose(); $i.Save("$PWD\shots\$name.png"); $i }
+function Mouse($x, $y, $what = 0) { [void][T.U]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 80; if ($what) { [T.U]::mouse_event($what, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 80 } }
+$x = $w.Right - 149; $y = $w.Bottom - 38
+$a = Photo "desktop"
+Mouse $x ($y - 90) 2; foreach ($d in 20, 100, 200, 300) { Mouse ($x - $d) ($y - 90 - $d) }; Mouse ($x - 300) ($y - 390) 4; Start-Sleep 1
+$c = Photo "desktop-dragged"
+$n = 0; for ($i = -80; $i -le 80; $i += 4) { for ($j = 10; $j -le 180; $j += 4) { if ($a.GetPixel($x + $i, $y - $j) -ne $c.GetPixel($x + $i, $y - $j)) { $n++ } } }
+Check "the pet is on the screen and a real mouse drags it ($n points changed)" ($n -gt 300)
+$foot = (Get-Content "$data\pet.json" -Raw | ConvertFrom-Json).foot
+Check "it stands where it was dropped: $foot" ($foot[0] -eq $x - 300 -and $foot[1] -eq $y - 300)
+Mouse ($x - 300) ($y - 390) 8; Mouse ($x - 300) ($y - 390) 16; Start-Sleep 1; [void](Photo "desktop-menu")
+[Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 1
+Start-Process "$dir\Screen-pet.exe"; Start-Sleep 6; [void](Photo "desktop-manage")
+Check "opening it again shows the Manage window" (@(Get-Process | Where-Object MainWindowTitle -eq "Screen-pet looks").Count -eq 1)
 Start-Process $New "/S" -Wait; Start-Sleep 3
 Check "installing it again" ((@(Get-Process Screen-pet).Count -eq 1) -and (Get-ItemProperty $run)."Screen-pet")
 Start-Process "$dir\Uninstall.exe" "/S" -Wait; Start-Sleep 4

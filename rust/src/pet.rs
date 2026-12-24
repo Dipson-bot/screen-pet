@@ -68,9 +68,13 @@ impl Pet {
         }
         let f = self.d.get("foot");
         let saved = f[0].as_i64().zip(f[1].as_i64()).map(|(x, y)| (x as i32, y as i32));
-        let half = (self.d.px() / 2.0) as i32;
-        self.foot = match saved.filter(|f| sys::screens().iter().any(|s| s.work.has(f.0, f.1 - half) || s.work.has(f.0, f.1 - 1))) {
-            Some(f) => { self.dpi = sys::scale_at(f.0, f.1); f }
+        self.foot = match saved {
+            Some((x, y)) => { // most of it always stays where it can be seen and reached
+                let w = sys::work_at(x, y - 1);
+                self.dpi = sys::scale_at(x.clamp(w.l, w.r - 1), y.clamp(w.t, w.b - 1));
+                let part = |k: f32| (self.px() * k) as i32;
+                (x.clamp(w.l - part(0.25), w.r + part(0.25)), y.clamp(w.t + part(0.3), w.b + part(0.6)))
+            }
             None => {
                 let all = sys::screens();
                 let Some(s) = all.iter().find(|s| s.main).or(all.first()) else { return };
@@ -241,14 +245,16 @@ fn reminders() {
     if due == Some(true) { told(); }
 }
 /// The menu by the clock and the Manage window show the same.
-fn told() { sys::retray(); page::changed(); }
+fn told() { sys::retray(); page::changed(); complain(); }
+/// What couldn't be read or saved, a moment later: never in the middle of something.
+fn complain() { if let Some(t) = with(|p| p.d.trouble.take()).flatten() { sys::post(move || sys::boxed(&t)); } }
 fn change(f: impl FnOnce(&mut Data)) { with(|p| { f(&mut p.d); p.refresh(); }); told(); }
 
 // ---------- asked for by the Manage window ----------
-pub fn page_data() -> Vec<u8> { with(|p| p.d.page()).unwrap_or_default() }
-pub fn patch(v: &Value) -> Result<(), String> { let r = with(|p| { let r = p.d.patch(v); p.refresh(); r }).unwrap_or(Ok(())); sys::retray(); r }
-pub fn timer(min: f64, label: &str) { with(|p| { if min > 0.0 { p.d.start_timer(now(), min, label); } else { p.d.put("timer", Value::Null); } p.refresh(); }); sys::retray(); }
-pub fn set_reminders(v: &Value) { with(|p| p.d.put_reminders(v, now())); }
+pub fn page_data() -> Result<Vec<u8>, String> { with(|p| p.d.page()).unwrap_or_else(|| Err("Try again in a moment.".into())) }
+pub fn patch(v: &Value) -> Result<(), String> { let r = with(|p| { let r = p.d.patch(v); p.refresh(); r }).unwrap_or(Ok(())); sys::retray(); complain(); r }
+pub fn timer(min: f64, label: &str) { with(|p| { if min > 0.0 { p.d.start_timer(now(), min, label); } else { p.d.put("timer", Value::Null); } p.refresh(); }); told(); }
+pub fn set_reminders(v: &Value) { with(|p| p.d.put_reminders(v, now())); complain(); }
 pub fn set_link(l: &str) { with(|p| p.d.put("link", json!(l))); }
 
 // ---------- menu ----------
@@ -400,6 +406,7 @@ pub fn start(d: Data) {
     P.set(Some(p));
     sys::tray(open_all, lines, picked);
     reminders();
+    complain();
     std::mem::forget(Timer::new(15_000, reminders)); // until the end
     if empty { page::open("looks"); } // the first time: where looks are added
 }

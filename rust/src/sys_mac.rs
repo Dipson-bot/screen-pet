@@ -250,6 +250,8 @@ pub fn tray(_: fn(), _: fn() -> Vec<Item>, _: fn(usize)) {
 }
 
 // ---------- the Manage window ----------
+#[allow(deprecated)] // the newer way is only there from macOS 14
+fn come_forward() { NSApplication::sharedApplication(mtm()).activateIgnoringOtherApps(true); }
 pub struct Frame { win: Retained<NSWindow>, seen: Retained<objc2::runtime::ProtocolObject<dyn NSObjectProtocol>> }
 impl Frame {
     pub fn new(title: &str, w: i32, h: i32, closed: fn()) -> Self {
@@ -264,7 +266,7 @@ impl Frame {
         Frame { win, seen }
     }
     pub fn fill(&self, b: wry::WebViewBuilder) -> wry::Result<wry::WebView> { b.build(self) }
-    pub fn front(&self) { NSApplication::sharedApplication(mtm()).activate(); self.win.deminiaturize(None); self.win.makeKeyAndOrderFront(None); self.win.orderFrontRegardless(); }
+    pub fn front(&self) { come_forward(); self.win.deminiaturize(None); self.win.makeKeyAndOrderFront(None); self.win.orderFrontRegardless(); }
     pub fn raw(&self) -> *mut c_void { null_mut() }
 }
 impl Drop for Frame { fn drop(&mut self) { unsafe { NSNotificationCenter::defaultCenter().removeObserver((*self.seen).as_ref()); } self.win.close(); } }
@@ -279,7 +281,7 @@ impl raw_window_handle::HasWindowHandle for Frame {
 // ---------- asking, files, clipboard ----------
 pub fn boxed(text: &str) {
     if crate::testing() { eprintln!("{text}"); return; }
-    NSApplication::sharedApplication(mtm()).activate();
+    come_forward();
     let a = NSAlert::new(mtm());
     a.setMessageText(ns_string!("Screen-pet"));
     a.setInformativeText(&NSString::from_str(text));

@@ -6,7 +6,8 @@ use std::{fs, io::{BufRead, BufReader, Write}, os::unix::net::{UnixListener, Uni
 const MAC: bool = cfg!(target_os = "macos");
 fn home() -> PathBuf { std::env::var("HOME").unwrap_or_default().into() }
 pub fn config() -> PathBuf { if MAC { home().join("Library/Application Support") } else { std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(".config")) } }
-pub fn ready() {}
+static SINCE: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+pub fn ready() { let _ = SINCE.set(std::time::Instant::now()); }
 pub fn quit() { let _ = fs::remove_file(crate::dir().join("open")); std::process::exit(0) }
 
 /// false = it runs already: that one opens its window.
@@ -20,7 +21,8 @@ pub fn alone() -> bool {
     true
 }
 fn told(t: &str) {
-    if t == "open" { return pet::on(Ev::Open); }
+    // two starts at sign-in (its own entry and one of version 0.1) aren't someone opening it
+    if t == "open" { if SINCE.get().is_none_or(|s| s.elapsed().as_secs() >= 10) { pet::on(Ev::Open); } return; }
     if !testing() { return; }
     // tests: a line of the menu, the pointer, something for the Manage page
     let (what, rest) = t.split_once(' ').unwrap_or((t, ""));

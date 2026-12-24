@@ -187,7 +187,8 @@ fn gif(src: &str, scale: f32, w: u32, h: u32) -> Option<(Vec<Pixmap>, Vec<u32>)>
     let k = (100.0 * BIG * scale) / gw.max(gh) as f32;
     let at = |v: f32, foot: f32, start: f32| (foot + (v - foot) * BIG - start) * scale;
     let (x, y) = (at(50.0, FOOT.0, ROOM.0) - gw as f32 * k / 2.0, at(50.0, FOOT.1, ROOM.1) - gh as f32 * k / 2.0);
-    let most = (40_000_000 / (w * h * 4).max(1)).clamp(8, 240) as usize; // 40 MB of pictures at most
+    let most = (40_000_000 / (w * h * 4).max(1)).clamp(8, 240) as usize & !1; // 40 MB of pictures at most
+    let (mut count, mut step) = (0usize, 1usize); // a longer one: every second picture, then every fourth…
     let (mut pics, mut times): (Vec<Pixmap>, Vec<u32>) = (Vec::new(), Vec::new());
     while let Ok(Some(f)) = d.read_next_frame() {
         let before = (f.dispose == gif::DisposalMethod::Previous).then(|| on.clone());
@@ -198,12 +199,19 @@ fn gif(src: &str, scale: f32, w: u32, h: u32) -> Option<(Vec<Pixmap>, Vec<u32>)>
             if f.buffer.get(i + 3).is_some_and(|a| *a > 0) { let o = ((t + r) * gw + l + c) * 4; px[o..o + 3].copy_from_slice(&f.buffer[i..i + 3]); px[o + 3] = 255; }
         } }
         let ms = if f.delay < 2 { 100 } else { f.delay as u32 * 10 }; // as browsers do
-        if pics.len() < most {
+        if pics.len() == most {
+            let mut i = 0;
+            pics.retain(|_| { i += 1; i % 2 == 1 });
+            times = times.chunks(2).map(|c| c.iter().sum()).collect();
+            step *= 2;
+        }
+        if count % step == 0 {
             let mut p = Pixmap::new(w, h)?;
             p.draw_pixmap(0, 0, on.as_ref(), &PixmapPaint { quality: FilterQuality::Bilinear, ..Default::default() }, Transform::from_row(k, 0.0, 0.0, k, x, y), None);
             pics.push(p);
             times.push(ms);
-        }
+        } else if let Some(t) = times.last_mut() { *t += ms; }
+        count += 1;
         match f.dispose {
             gif::DisposalMethod::Background => { let px = on.data_mut(); for r in t..(t + fh).min(gh) { px[(r * gw + l.min(gw)) * 4..(r * gw + (l + fw).min(gw)) * 4].fill(0); } }
             gif::DisposalMethod::Previous => if let Some(b) = before { on = b; },

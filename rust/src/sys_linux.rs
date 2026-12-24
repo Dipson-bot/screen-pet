@@ -241,7 +241,7 @@ pub fn pick_files(_: *mut c_void, looks: bool) -> Vec<PathBuf> {
     d.set_select_multiple(!looks);
     let f = gtk::FileFilter::new();
     for e in if looks { &["json"][..] } else { &["png", "webp", "gif", "jpg", "jpeg", "svg"] } { f.add_pattern(&format!("*.{e}")); f.add_pattern(&format!("*.{}", e.to_uppercase())); }
-    d.add_filter(&f);
+    d.add_filter(f);
     if d.run() == gtk::ResponseType::Accept { d.filenames() } else { Vec::new() }
 }
 pub fn clip_text() -> String { gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD).wait_for_text().map(|s| s.chars().take(4000).collect()).unwrap_or_default() }

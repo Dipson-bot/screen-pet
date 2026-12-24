@@ -8,7 +8,9 @@ Download the installer for your computer from the latest release:
 
 - Windows: `Screen-pet-Setup.exe`
 - Mac with Apple silicon (M1 and newer): `Screen-pet-arm64.dmg`; Intel Mac: `Screen-pet-x64.dmg`
-- Linux: `Screen-pet-linux.AppImage` (any distribution), `.deb` (Ubuntu, Debian) or `.rpm` (Fedora)
+- Linux: `Screen-pet-linux.deb` (Ubuntu 22.04 / Debian 12 and newer), `Screen-pet-linux.rpm` (Fedora) or `Screen-pet-linux.tar.gz` (the program itself, for other distributions)
+
+Had an older version? Install the new one over it: your looks and settings come along.
 
 ### Install on Windows
 
@@ -48,7 +50,7 @@ Open the `.dmg` and drag Screen-pet to Applications. The first time, right-click
 
 ### Install on Linux
 
-The `.AppImage` runs on any distribution: make it executable (right-click › Properties › Allow executing, or `chmod +x Screen-pet-linux.AppImage`) and open it. Or install the `.deb` (Ubuntu, Debian) or `.rpm` (Fedora).
+Install the `.deb` (Ubuntu, Debian) or `.rpm` (Fedora) by opening it, or in a terminal: `sudo apt install ./Screen-pet-linux.deb`, `sudo dnf install ./Screen-pet-linux.rpm`. For another distribution, unpack the `.tar.gz` and run `screen-pet`; it needs GTK 3 and WebKitGTK 4.1 from your system's packages. The tray icon also needs the AppIndicator library; without it, right-click the pet for the same menu.
 
 ## Add looks
 
@@ -71,14 +73,17 @@ Right-click the pet (or its tray / menu bar icon) and choose **Manage looks**.
 
 Everything stays on your computer. No account; the internet is used only when you get looks from a link.
 
-It is made to be light: the pet window holds only the look it wears, poses change from a timer instead of an endless animation, and it uses about 150 MB of memory and 1-3% of one CPU core.
+It is made to be light: a small program written in Rust, without a browser inside. On Windows it uses about 15 MB of memory with one look worn, and next to no processor time while the pet stands still. The Manage looks window uses your system's own web view and gives its memory back when you close it.
 
 ## Build
 
+The program is in `rust/`; the Manage looks page is in `src/`.
+
 ```
-npm install
-npm start          # run it
-npm run dist       # Windows installer (dist:mac, dist:linux for the others)
+cd rust
+cargo run --release                                   # run it
+cargo test
+node test/app.js target/release/screen-pet.exe shots  # uses it like a person would, with a data folder of its own
 ```
 
-Pushing a tag `vX.Y.Z` builds all three systems on GitHub Actions and attaches the installers to that release.
+Pushing a tag `vX.Y.Z` (the version in `rust/Cargo.toml`) builds and tries it on all three systems on GitHub Actions and makes that release.
