@@ -8,7 +8,8 @@ fn home() -> PathBuf { std::env::var("HOME").unwrap_or_default().into() }
 pub fn config() -> PathBuf { if MAC { home().join("Library/Application Support") } else { std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(".config")) } }
 static SINCE: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 pub fn ready() { let _ = SINCE.set(std::time::Instant::now()); }
-pub fn quit() { let _ = fs::remove_file(crate::dir().join("open")); std::process::exit(0) }
+/// At once: every change is already saved, and windows taken apart on the way out would still tell the pet things.
+pub fn quit() { let _ = fs::remove_file(crate::dir().join("open")); unsafe { libc::_exit(0) } }
 
 /// false = it runs already: that one opens its window.
 pub fn alone() -> bool {

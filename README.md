@@ -73,7 +73,7 @@ Right-click the pet (or its tray / menu bar icon) and choose **Manage looks**.
 
 Everything stays on your computer. No account; the internet is used only when you get looks from a link.
 
-It is made to be light: a small program written in Rust, without a browser inside. On Windows it uses about 15 MB of memory with one look worn, and next to no processor time while the pet stands still. The Manage looks window uses your system's own web view and gives its memory back when you close it.
+It is made to be light: a small program written in Rust, without a browser inside. On Windows it uses about 15 MB of memory with one look worn, on a Mac about 75 MB, on Linux about 110 MB (most of that is the system's own window library), and next to no processor time while the pet stands still. The Manage looks window uses your system's own web view and gives its memory back when you close it.
 
 ## Build
 

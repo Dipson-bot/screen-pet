@@ -44,6 +44,7 @@ jobs:
           [ -f "$nsis" ] || choco install nsis -y --no-progress
           "$nsis" -V2 -DVERSION=${{ needs.version.outputs.v }} '-DEXE=dist\Screen-pet.exe' '-DOUT=dist\Screen-pet-Setup.exe' installer.nsi
       - name: Install it over version 0.1.2
+        timeout-minutes: 8
         shell: pwsh
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
